@@ -721,14 +721,16 @@ data class PersonalAcademicMarker(
 enum class CelebrationType {
     PERFECT_WEEK,
     STREAK_MILESTONE,
-    ELIGIBILITY_RECOVERY
+    ELIGIBILITY_RECOVERY,
+    MILESTONE_UNLOCKED
 }
 
 data class CelebrationEvent(
     val type: CelebrationType,
     val title: String,
     val subtitle: String,
-    val badgeLabel: String
+    val badgeLabel: String,
+    val streakCount: Int? = null
 )
 
 data class UndoableCheckInAction(

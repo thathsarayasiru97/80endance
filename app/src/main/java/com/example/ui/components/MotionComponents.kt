@@ -38,6 +38,10 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.delay
@@ -71,6 +75,7 @@ fun RollingCounterText(
  * - Uses right-aligned digit slot keys so length changes (`9%` -> `10%` -> `100%`) roll cleanly
  *   without shifting neighboring digits.
  * - Smoothly interpolates container width via [animateContentSize].
+ * - Exposes the full combined string via semantics for TalkBack and UI tests.
  */
 @Composable
 fun AnimatedOdometerText(
@@ -82,12 +87,16 @@ fun AnimatedOdometerText(
 ) {
     val resolvedStyle = if (fontWeight != null) style.copy(fontWeight = fontWeight) else style
     Row(
-        modifier = modifier.animateContentSize(
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium
-            )
-        ),
+        modifier = modifier
+            .clearAndSetSemantics {
+                this.text = AnnotatedString(text)
+            }
+            .animateContentSize(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMedium
+                )
+            ),
         verticalAlignment = Alignment.CenterVertically
     ) {
         val len = text.length

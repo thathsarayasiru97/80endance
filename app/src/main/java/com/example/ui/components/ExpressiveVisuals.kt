@@ -74,6 +74,7 @@ import kotlin.math.sin
  */
 fun Modifier.specularSheenSweep(
     enabled: Boolean = true,
+    triggerKey: Any? = null,
     durationMillis: Int = 5200,
     maxAlpha: Float = 0.22f
 ): Modifier = composed {

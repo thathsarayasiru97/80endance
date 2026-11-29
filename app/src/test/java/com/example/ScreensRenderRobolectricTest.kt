@@ -1510,7 +1510,7 @@ class ScreensRenderRobolectricTest {
                         onScopeModeChange = {},
                         onOpenCheckIn = {},
                         onSyncClick = {},
-                        onVoteNextDay = { latestVote = it }
+                        onVoteNextDay = { going, _ -> latestVote = going }
                     )
                 }
             }

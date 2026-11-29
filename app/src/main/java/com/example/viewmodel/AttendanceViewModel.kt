@@ -452,16 +452,14 @@ class AttendanceViewModel(
         val schoolStartKey = settings.effectiveSchoolStartDate(profile?.alExamYear)
         val monthPrefix = DateUtils.currentMonthPrefix(todayKey)
         val monthLabel = DateUtils.currentMonthYearLabel(todayKey)
-        val baselineWithinMonth = lockedRange != null &&
-            lockedRange.first.startsWith(monthPrefix) &&
-            lockedRange.second.startsWith(monthPrefix)
+        val countExcused = profile?.countExcusedAsPresent ?: true
         val monthStats = AttendanceCalculator.calculateStats(
             records = bundle.records,
             thresholdPercent = threshold,
-            countExcusedAsPresent = true,
-            includePriorBalance = baselineWithinMonth,
-            priorPresent = if (baselineWithinMonth) profile.priorPresentCount else 0,
-            priorAbsent = if (baselineWithinMonth) profile.priorAbsentCount else 0,
+            countExcusedAsPresent = countExcused,
+            includePriorBalance = lockedRange != null,
+            priorPresent = profile?.priorPresentCount ?: 0,
+            priorAbsent = profile?.priorAbsentCount ?: 0,
             monthPrefixFilter = monthPrefix,
             lockedRange = lockedRange,
             periodBlocks = periodBlocks,
@@ -471,7 +469,7 @@ class AttendanceViewModel(
         val termStats = AttendanceCalculator.calculateStats(
             records = bundle.records,
             thresholdPercent = threshold,
-            countExcusedAsPresent = true,
+            countExcusedAsPresent = countExcused,
             includePriorBalance = true,
             priorPresent = profile?.priorPresentCount ?: 0,
             priorAbsent = profile?.priorAbsentCount ?: 0,
@@ -484,7 +482,7 @@ class AttendanceViewModel(
         val overallStats = AttendanceCalculator.calculateStats(
             records = bundle.records,
             thresholdPercent = threshold,
-            countExcusedAsPresent = true,
+            countExcusedAsPresent = countExcused,
             includePriorBalance = true,
             priorPresent = profile?.priorPresentCount ?: 0,
             priorAbsent = profile?.priorAbsentCount ?: 0,
@@ -498,7 +496,7 @@ class AttendanceViewModel(
         val streak = AttendanceCalculator.calculateCurrentStreak(
             records = bundle.records,
             calendarEvents = effectiveEvents,
-            countExcusedAsPresent = true,
+            countExcusedAsPresent = countExcused,
             todayKey = todayKey,
             periodBlocks = periodBlocks
         )
@@ -625,10 +623,15 @@ class AttendanceViewModel(
         }
         // Reconcile UserProfile presentCount/absentCount in Firestore if locked period blocks or non-school days changed
         if (bundle.profileLoaded && profile?.setupCompleted == true) {
-            val storedEffectivePresent = profile.presentCount + profile.priorPresentCount + profile.medicalCount + profile.schoolEventCount
-            val storedEffectiveAbsent = profile.absentCount + profile.priorAbsentCount
-            val counterSig = "${overallStats.effectiveAttended}|${overallStats.absentDays}|${periodBlocks.size}"
-            if ((storedEffectivePresent != overallStats.effectiveAttended || storedEffectiveAbsent != overallStats.absentDays) &&
+            val expectedPresentCount = overallStats.presentDays + overallStats.periodPresentDays
+            val expectedAbsentCount = overallStats.absentDays + overallStats.periodAbsentDays
+            val expectedMedicalCount = overallStats.medicalDays
+            val expectedSchoolEventCount = overallStats.schoolEventDays
+            val counterSig = "$expectedPresentCount|$expectedAbsentCount|$expectedMedicalCount|$expectedSchoolEventCount|${periodBlocks.size}"
+            if ((profile.presentCount != expectedPresentCount ||
+                    profile.absentCount != expectedAbsentCount ||
+                    profile.medicalCount != expectedMedicalCount ||
+                    profile.schoolEventCount != expectedSchoolEventCount) &&
                 counterSig != lastReconciledCounterSignature
             ) {
                 lastReconciledCounterSignature = counterSig
@@ -1216,6 +1219,27 @@ class AttendanceViewModel(
                 val rangeLabel = "${DateUtils.formatReadableShort(startDateKey)} – ${DateUtils.formatReadableShort(endDateKey)}"
                 val suffix = if (consolidatedCount > 0) " ($consolidatedCount individual entries consolidated)" else ""
                 _snackbarMessage.value = "Locked $rangeLabel • ${presentDays}P / ${absentDays}A (${String.format(java.util.Locale.US, "%.1f%%", percentage)})$suffix"
+                val newBlock = AttendancePeriodBlock(
+                    id = existingBlockId ?: "period_${startDateKey.replace("-", "")}_${endDateKey.replace("-", "")}",
+                    userId = currentUserId,
+                    startDate = startDateKey,
+                    endDate = endDateKey,
+                    totalSchoolDays = totalSchoolDays,
+                    presentDays = presentDays,
+                    absentDays = absentDays,
+                    percentage = percentage,
+                    entryMode = entryMode.raw,
+                    label = label
+                )
+                val updatedBlocks = current.periodBlocks.filterNot { it.id == newBlock.id || it.overlapsRange(startDateKey, endDateKey) } + newBlock
+                val remainingRecords = current.attendanceRecords.filterNot { it.dateKey in startDateKey..endDateKey }
+                evaluateCelebrationsForSnapshot(
+                    previousState = current,
+                    simulatedRecords = remainingRecords,
+                    simulatedBlocks = updatedBlocks,
+                    wasEligibleBefore = current.currentTermStats.eligible,
+                    hadCountedDaysBefore = current.currentTermStats.totalCountedDays > 0
+                )
                 onComplete()
             }.onFailure { err ->
                 _snackbarMessage.value = err.message ?: "Could not lock attendance period"
@@ -1343,14 +1367,14 @@ class AttendanceViewModel(
         wasEligibleBefore: Boolean,
         hadCountedDaysBefore: Boolean
     ) {
+        val simulatedRecords = previousState.attendanceRecords.filterNot { it.dateKey == loggedDateKey } +
+            AttendanceRecord(userId = currentUserId, dateKey = loggedDateKey, termId = termId, status = loggedStatus.raw)
         if (loggedStatus == AttendanceStatus.ABSENT || loggedStatus == AttendanceStatus.HOLIDAY) {
             // Track if student dropped below 80% so future climb-back triggers Recovery celebration
-            val simulated = previousState.attendanceRecords.filterNot { it.dateKey == loggedDateKey } +
-                AttendanceRecord(userId = currentUserId, dateKey = loggedDateKey, termId = termId, status = loggedStatus.raw)
             val afterStats = AttendanceCalculator.calculateStats(
-                records = simulated,
+                records = simulatedRecords,
                 thresholdPercent = previousState.activeTerm.minEligibilityPercent,
-                countExcusedAsPresent = true,
+                countExcusedAsPresent = previousState.profile?.countExcusedAsPresent ?: true,
                 includePriorBalance = true,
                 priorPresent = previousState.profile?.priorPresentCount ?: 0,
                 priorAbsent = previousState.profile?.priorAbsentCount ?: 0,
@@ -1363,39 +1387,72 @@ class AttendanceViewModel(
             if (!afterStats.eligible) {
                 localPrefs.saveWasBelowThreshold(true)
             }
+            if (loggedStatus == AttendanceStatus.ABSENT) {
+                val afterStreak = AttendanceCalculator.calculateCurrentStreak(
+                    records = simulatedRecords,
+                    calendarEvents = previousState.calendarEvents,
+                    countExcusedAsPresent = previousState.profile?.countExcusedAsPresent ?: true,
+                    todayKey = DateUtils.todayKey(),
+                    periodBlocks = previousState.periodBlocks
+                )
+                val prefs = localPrefs.getSnapshot()
+                if (afterStreak < prefs.lastCelebratedStreak) {
+                    localPrefs.markCelebratedStreak(afterStreak)
+                }
+            }
             return
         }
 
+        evaluateCelebrationsForSnapshot(
+            previousState = previousState,
+            simulatedRecords = simulatedRecords,
+            simulatedBlocks = previousState.periodBlocks,
+            wasEligibleBefore = wasEligibleBefore,
+            hadCountedDaysBefore = hadCountedDaysBefore
+        )
+    }
+
+    private suspend fun evaluateCelebrationsForSnapshot(
+        previousState: StudentAppState,
+        simulatedRecords: List<AttendanceRecord>,
+        simulatedBlocks: List<AttendancePeriodBlock>,
+        wasEligibleBefore: Boolean,
+        hadCountedDaysBefore: Boolean
+    ) {
         val prefs = localPrefs.getSnapshot()
         val todayKey = DateUtils.todayKey()
-        val simulatedRecords = previousState.attendanceRecords.filterNot { it.dateKey == loggedDateKey } +
-            AttendanceRecord(userId = currentUserId, dateKey = loggedDateKey, termId = termId, status = loggedStatus.raw)
+        val countExcused = previousState.profile?.countExcusedAsPresent ?: true
+        val beforeStreak = previousState.currentStreak
         val afterStats = AttendanceCalculator.calculateStats(
             records = simulatedRecords,
             thresholdPercent = previousState.activeTerm.minEligibilityPercent,
-            countExcusedAsPresent = true,
+            countExcusedAsPresent = countExcused,
             includePriorBalance = true,
             priorPresent = previousState.profile?.priorPresentCount ?: 0,
             priorAbsent = previousState.profile?.priorAbsentCount ?: 0,
             termFilter = previousState.activeTerm,
             lockedRange = previousState.profile?.lockedBaselineRange,
-            periodBlocks = previousState.periodBlocks,
+            periodBlocks = simulatedBlocks,
             calendarEvents = previousState.calendarEvents,
             schoolStartDate = previousState.effectiveSchoolStartDateKey
         )
         val afterStreak = AttendanceCalculator.calculateCurrentStreak(
             records = simulatedRecords,
             calendarEvents = previousState.calendarEvents,
-            countExcusedAsPresent = true,
+            countExcusedAsPresent = countExcused,
             todayKey = todayKey,
-            periodBlocks = previousState.periodBlocks
+            periodBlocks = simulatedBlocks
         )
+        if (afterStreak < prefs.lastCelebratedStreak) {
+            localPrefs.markCelebratedStreak(afterStreak)
+        }
+        val effectiveLastCelebratedStreak = minOf(prefs.lastCelebratedStreak, beforeStreak)
         val afterWeek = AttendanceCalculator.calculateWeeklySummary(
             records = simulatedRecords,
             calendarEvents = previousState.calendarEvents,
             todayKey = todayKey,
             lockedRange = previousState.profile?.lockedBaselineRange,
-            periodBlocks = previousState.periodBlocks
+            periodBlocks = simulatedBlocks
         )
 
         // 1. Recovery celebration: climbed back above 80%!
@@ -1405,20 +1462,31 @@ class AttendanceViewModel(
                 type = CelebrationType.ELIGIBILITY_RECOVERY,
                 title = "Back Above ${afterStats.thresholdPercent}%!",
                 subtitle = String.format(java.util.Locale.US, "You climbed back to %.1f%% — A/L eligibility restored!", afterStats.percentage),
-                badgeLabel = "COMEBACK"
+                badgeLabel = "COMEBACK",
+                streakCount = afterStreak.takeIf { it > 0 }
             )
             return
         }
 
-        // 2. Streak milestones: 10, 20, 50 school days
-        val milestoneTarget = listOf(50, 20, 10).firstOrNull { afterStreak >= it && prefs.lastCelebratedStreak < it }
+        // 2. Streak milestones: 3, 5, 7, 10, 15, 20, 25, 30, 50, 75, 100 school days
+        val milestoneTarget = AttendanceCalculator.STREAK_MILESTONE_THRESHOLDS.firstOrNull {
+            afterStreak >= it && effectiveLastCelebratedStreak < it
+        }
         if (milestoneTarget != null) {
-            localPrefs.markCelebratedStreak(milestoneTarget)
+            localPrefs.markCelebratedStreak(afterStreak)
+            val tierSubtitle = when {
+                milestoneTarget >= 50 -> "Legendary discipline — $afterStreak consecutive school days logged!"
+                milestoneTarget >= 20 -> "Unstoppable momentum — $afterStreak straight school days!"
+                milestoneTarget >= 10 -> "Double-digit fire — $afterStreak consecutive school days logged!"
+                milestoneTarget >= 5 -> "Full school-week rhythm — $afterStreak straight days on fire!"
+                else -> "Momentum ignited — $afterStreak consecutive school days and counting!"
+            }
             _celebrationEvent.value = CelebrationEvent(
                 type = CelebrationType.STREAK_MILESTONE,
-                title = "${milestoneTarget}-Day Streak Unlocked!",
-                subtitle = "Incredible consistency — $afterStreak straight school days logged.",
-                badgeLabel = "${milestoneTarget}D STREAK"
+                title = "${milestoneTarget}-Day Streak Milestone!",
+                subtitle = tierSubtitle,
+                badgeLabel = "${milestoneTarget}D STREAK",
+                streakCount = afterStreak
             )
             return
         }
@@ -1431,9 +1499,51 @@ class AttendanceViewModel(
                 type = CelebrationType.PERFECT_WEEK,
                 title = "Perfect 5/5 Week!",
                 subtitle = "Full Mon–Fri attendance locked in. Keep that momentum rolling!",
-                badgeLabel = "5 / 5 WEEK"
+                badgeLabel = "5 / 5 WEEK",
+                streakCount = afterStreak.takeIf { it > 0 }
+            )
+            return
+        }
+
+        // 4. Newly unlocked achievement badge from Milestone Shelf
+        val beforeUnlockedIds = previousState.milestones.filter { it.unlocked }.map { it.id }.toSet()
+        val afterOverallStats = AttendanceCalculator.calculateStats(
+            records = simulatedRecords,
+            thresholdPercent = previousState.activeTerm.minEligibilityPercent,
+            countExcusedAsPresent = countExcused,
+            includePriorBalance = true,
+            priorPresent = previousState.profile?.priorPresentCount ?: 0,
+            priorAbsent = previousState.profile?.priorAbsentCount ?: 0,
+            termFilter = null,
+            lockedRange = previousState.profile?.lockedBaselineRange,
+            periodBlocks = simulatedBlocks,
+            calendarEvents = previousState.calendarEvents,
+            schoolStartDate = previousState.effectiveSchoolStartDateKey
+        )
+        val afterMilestones = AttendanceCalculator.calculateMilestones(
+            records = simulatedRecords,
+            currentStreak = afterStreak,
+            termStats = afterStats,
+            overallStats = afterOverallStats,
+            lockedRange = previousState.profile?.lockedBaselineRange,
+            periodBlocks = simulatedBlocks,
+            calendarEvents = previousState.calendarEvents,
+            schoolStartDate = previousState.effectiveSchoolStartDateKey
+        )
+        val newlyUnlocked = afterMilestones.firstOrNull { it.unlocked && it.id !in beforeUnlockedIds }
+        if (newlyUnlocked != null) {
+            _celebrationEvent.value = CelebrationEvent(
+                type = CelebrationType.MILESTONE_UNLOCKED,
+                title = "${newlyUnlocked.title} Unlocked!",
+                subtitle = "${newlyUnlocked.subtitle} • ${newlyUnlocked.progressText}",
+                badgeLabel = "ACHIEVEMENT",
+                streakCount = afterStreak.takeIf { it > 0 }
             )
         }
+    }
+
+    fun triggerCustomCelebration(event: CelebrationEvent) {
+        _celebrationEvent.value = event
     }
 
     fun clearUndoableCheckIn() {
@@ -1545,6 +1655,27 @@ class AttendanceViewModel(
             _isSaving.value = false
             result.onSuccess { count ->
                 _snackbarMessage.value = "Marked $count day${if (count == 1) "" else "s"} as ${status.label}"
+                if (status != AttendanceStatus.ABSENT && status != AttendanceStatus.HOLIDAY) {
+                    val dateSet = eligibleDates.toSet()
+                    val simulatedRecords = current.attendanceRecords.filterNot { it.dateKey in dateSet } +
+                        eligibleDates.map { dk ->
+                            AttendanceRecord(
+                                id = dk,
+                                userId = currentUserId,
+                                dateKey = dk,
+                                termId = AttendanceCalculator.resolveTermIdForDate(dk, current.terms),
+                                status = status.raw,
+                                note = note
+                            )
+                        }
+                    evaluateCelebrationsForSnapshot(
+                        previousState = current,
+                        simulatedRecords = simulatedRecords,
+                        simulatedBlocks = current.periodBlocks,
+                        wasEligibleBefore = current.currentTermStats.eligible,
+                        hadCountedDaysBefore = current.currentTermStats.totalCountedDays > 0
+                    )
+                }
                 onComplete()
             }.onFailure { err ->
                 _snackbarMessage.value = err.message ?: "Could not bulk-update selected days"

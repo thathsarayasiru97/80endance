@@ -86,6 +86,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -117,6 +118,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import com.example.data.AttendanceCalculator
 import com.example.data.AttendanceRecord
 import com.example.data.AttendanceStats
 import com.example.data.AttendanceStatus
@@ -814,16 +816,37 @@ fun SyncStatusPill(
 fun StreakAndWeeklyCard(
     streak: Int,
     weeklySummary: List<WeekDaySummary>,
-    onDayClick: (String) -> Unit
+    onDayClick: (String) -> Unit,
+    onStreakCelebrateClick: (() -> Unit)? = null
 ) {
     val semantic = LocalAttendanceColors.current
+    val haptic = LocalHapticFeedback.current
+    var flameBurstTrigger by remember { mutableIntStateOf(0) }
+    val (nextMilestoneTarget, milestoneProgress) = remember(streak) {
+        AttendanceCalculator.nextStreakMilestoneProgress(streak)
+    }
+    val animatedMilestoneProgress by animateFloatAsState(
+        targetValue = milestoneProgress,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "streak_milestone_progress"
+    )
+    val isPerfectWeekSoFar = remember(weeklySummary) {
+        AttendanceCalculator.isPerfectFiveOfFiveWeek(weeklySummary)
+    }
+
     Card(
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .specularSheenSweep(triggerKey = streak to flameBurstTrigger, maxAlpha = 0.18f)
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
             Row(
@@ -831,12 +854,31 @@ fun StreakAndWeeklyCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(
-                        text = "This Week & Streak",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "This Week & Streak",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (isPerfectWeekSoFar) {
+                            Surface(
+                                color = semantic.presentContainer,
+                                shape = RoundedCornerShape(999.dp)
+                            ) {
+                                Text(
+                                    text = "★ 5/5 PERFECT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = semantic.onPresentContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
                     Text(
                         text = "Weekends & Poya days never break your streak",
                         style = MaterialTheme.typography.bodySmall,
@@ -844,31 +886,105 @@ fun StreakAndWeeklyCard(
                     )
                 }
 
-                Surface(
-                    color = if (streak > 0) semantic.poyaContainer else MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(14.dp)
+                Box(contentAlignment = Alignment.Center) {
+                    Surface(
+                        color = if (streak > 0) semantic.poyaContainer else MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .bouncyClickable(pressedScale = 0.90f) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                flameBurstTrigger++
+                                onStreakCelebrateClick?.invoke()
+                            }
+                            .testTag("home_streak_flame_pill")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LivingStreakFlameIcon(
+                                streak = streak,
+                                size = 22.dp
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            RollingCounterText(
+                                count = streak,
+                                suffix = "d",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (streak > 0) semantic.onPoyaContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    MiniParticleBurstOverlay(
+                        triggerKey = flameBurstTrigger,
+                        accentColor = com.example.ui.theme.StatusOrange,
+                        secondaryColor = com.example.ui.theme.RoyalGold,
+                        modifier = Modifier.size(92.dp)
+                    )
+                }
+            }
+
+            // Next Streak Milestone Progress Bar
+            val daysToNext = (nextMilestoneTarget - streak).coerceAtLeast(1)
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        LivingStreakFlameIcon(
-                            streak = streak,
-                            size = 22.dp
+                        Text(
+                            text = if (streak == 0) {
+                                "Next milestone: $nextMilestoneTarget-Day Streak"
+                            } else {
+                                "$daysToNext more school day${if (daysToNext == 1) "" else "s"} to $nextMilestoneTarget-Day Streak"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        RollingCounterText(
-                            count = streak,
-                            suffix = "d",
-                            style = MaterialTheme.typography.titleMedium,
+                        Text(
+                            text = "$streak / ${nextMilestoneTarget}d",
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
-                            color = if (streak > 0) semantic.onPoyaContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (streak > 0) semantic.poya else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(animatedMilestoneProgress.coerceIn(0.04f, 1f))
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(
+                                            com.example.ui.theme.StatusOrange,
+                                            com.example.ui.theme.RoyalGold
+                                        )
+                                    )
+                                )
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -877,6 +993,11 @@ fun StreakAndWeeklyCard(
                 weeklySummary.forEachIndexed { idx, day ->
                     val (targetBg, targetFg, symbol) = when {
                         day.holidayLabel != null -> Triple(semantic.poyaContainer, semantic.onPoyaContainer, "P")
+                        day.status == AttendanceStatus.PRESENT -> Triple(semantic.presentContainer, semantic.present, "✓")
+                        day.status == AttendanceStatus.ABSENT -> Triple(semantic.absentContainer, semantic.absent, "✕")
+                        day.status == AttendanceStatus.MEDICAL -> Triple(semantic.medicalContainer, semantic.medical, "M")
+                        day.status == AttendanceStatus.SCHOOL_EVENT -> Triple(semantic.schoolEventContainer, semantic.schoolEvent, "E")
+                        day.status == AttendanceStatus.HOLIDAY -> Triple(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant, "H")
                         day.isLocked -> Triple(
                             MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
                             MaterialTheme.colorScheme.onSecondaryContainer,
@@ -887,11 +1008,6 @@ fun StreakAndWeeklyCard(
                             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
                             "·"
                         )
-                        day.status == AttendanceStatus.PRESENT -> Triple(semantic.presentContainer, semantic.present, "✓")
-                        day.status == AttendanceStatus.ABSENT -> Triple(semantic.absentContainer, semantic.absent, "✕")
-                        day.status == AttendanceStatus.MEDICAL -> Triple(semantic.medicalContainer, semantic.medical, "M")
-                        day.status == AttendanceStatus.SCHOOL_EVENT -> Triple(semantic.schoolEventContainer, semantic.schoolEvent, "E")
-                        day.status == AttendanceStatus.HOLIDAY -> Triple(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant, "H")
                         else -> Triple(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.onSurfaceVariant, "·")
                     }
                     val bg by animateColorAsState(targetValue = targetBg, animationSpec = tween(280), label = "week_bg_$idx")
@@ -954,7 +1070,7 @@ fun StreakAndWeeklyCard(
                                     }
                                 )
                         ) {
-                            if (day.isLocked && day.holidayLabel == null) {
+                            if (day.isLocked && day.holidayLabel == null && day.status == null) {
                                 Icon(
                                     imageVector = Icons.Rounded.Lock,
                                     contentDescription = "Locked imported attendance day",
