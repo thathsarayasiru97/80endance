@@ -1430,6 +1430,94 @@ class AttendanceCalculatorTest {
         assertEquals("07:30", time24h)
         assertEquals(null, com.example.data.DateUtils.parseDateTimeMillis("2026-11-26", "25:99"))
     }
+
+    @Test
+    fun streakHonorsPerfectLockedBaselineStopsAtNonPerfectBaselineAndRespectsSchoolStartDate() {
+        // Locked baseline Mon 2026-05-04 .. Fri 2026-05-08 (5 school days), followed by Mon 2026-05-11 Present
+        val lockedRange = "2026-05-04" to "2026-05-08"
+        val recordsWithOldOverridden = listOf(
+            AttendanceRecord(dateKey = "2026-05-07", status = AttendanceStatus.PRESENT.raw),
+            AttendanceRecord(dateKey = "2026-05-08", status = AttendanceStatus.PRESENT.raw),
+            AttendanceRecord(dateKey = "2026-05-11", status = AttendanceStatus.PRESENT.raw)
+        )
+
+        // 1) Perfect baseline (5P / 0A) -> streak continues across all 5 weekdays in lockedRange + Mon May 11 = 6
+        val perfectBaselineStreak = AttendanceCalculator.calculateCurrentStreak(
+            records = recordsWithOldOverridden,
+            calendarEvents = emptyList(),
+            countExcusedAsPresent = true,
+            todayKey = "2026-05-11",
+            lockedRange = lockedRange,
+            priorPresent = 5,
+            priorAbsent = 0,
+            schoolStartDate = "2026-05-04"
+        )
+        assertEquals(6, perfectBaselineStreak)
+
+        // 2) Non-perfect baseline (4P / 1A) -> streak stops at lockedRange boundary (= 1 day for May 11), ignoring overridden May 7/8 records
+        val nonPerfectBaselineStreak = AttendanceCalculator.calculateCurrentStreak(
+            records = recordsWithOldOverridden,
+            calendarEvents = emptyList(),
+            countExcusedAsPresent = true,
+            todayKey = "2026-05-11",
+            lockedRange = lockedRange,
+            priorPresent = 4,
+            priorAbsent = 1,
+            schoolStartDate = "2026-05-04"
+        )
+        assertEquals(1, nonPerfectBaselineStreak)
+
+        // 3) schoolStartDate boundary stops lookback before 2026-05-06
+        val schoolStartBoundedStreak = AttendanceCalculator.calculateCurrentStreak(
+            records = recordsWithOldOverridden,
+            calendarEvents = emptyList(),
+            countExcusedAsPresent = true,
+            todayKey = "2026-05-11",
+            lockedRange = lockedRange,
+            priorPresent = 5,
+            priorAbsent = 0,
+            schoolStartDate = "2026-05-06"
+        )
+        // Wed May 6, Thu May 7, Fri May 8 + Mon May 11 = 4 days
+        assertEquals(4, schoolStartBoundedStreak)
+    }
+
+    @Test
+    fun insightsAndShareableReportIncludeLockedBaselineAndPeriodBlocks() {
+        val lockedRange = "2026-05-04" to "2026-05-15" // 10 weekdays in May 2026
+        val insights = AttendanceCalculator.calculatePersonalInsightsForScope(
+            records = emptyList(),
+            periodBlocks = emptyList(),
+            timeframe = com.example.data.TrendsTimeframe.ALL_TIME,
+            currentYearMonth = "2026-05",
+            lockedRange = lockedRange,
+            priorPresent = 9,
+            priorAbsent = 1
+        )
+        assertEquals(1, insights.monthlyPoints.size)
+        assertEquals("2026-05", insights.monthlyPoints.first().yearMonthKey)
+        assertEquals(9, insights.monthlyPoints.first().attendedDays)
+        assertEquals(10, insights.monthlyPoints.first().totalDays)
+        assertEquals(90.0, insights.overallPercent ?: 0.0, 0.01)
+
+        val stats = AttendanceCalculator.calculateStats(
+            records = listOf(AttendanceRecord(dateKey = "2026-05-18", status = AttendanceStatus.PRESENT.raw)),
+            thresholdPercent = 80,
+            includePriorBalance = true,
+            priorPresent = 9,
+            priorAbsent = 1,
+            lockedRange = lockedRange
+        )
+        val profile = UserProfile(firstName = "Yasiru", lastName = "Perera", className = "13M2", alStream = "Physical Science")
+        val reportText = AttendanceCalculator.buildShareableReport(
+            profile = profile,
+            scopeTitle = "Overall (G12 & G13)",
+            stats = stats,
+            streak = 3
+        )
+        assertTrue(reportText.contains("Present: 10 | Absent: 1"))
+        assertTrue(reportText.contains("Counted Days: 10 / 11"))
+    }
 }
 
 

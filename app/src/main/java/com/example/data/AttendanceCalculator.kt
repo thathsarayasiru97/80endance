@@ -673,25 +673,32 @@ object AttendanceCalculator {
     /**
      * Computes current consecutive school-day attendance streak, skipping weekends,
      * Sri Lankan Poya/public holidays, and logged 'holiday' days without breaking the streak.
-     * Also honors locked [periodBlocks]: if a date falls inside a 100%-attended locked period
-     * (`absentDays == 0 && presentDays > 0`), it counts seamlessly toward the streak.
+     * Also honors locked [periodBlocks] and [lockedRange]: if a date falls inside a 100%-attended
+     * locked period or baseline (`absentDays == 0 && presentDays > 0`), it counts seamlessly toward the streak.
      */
     fun calculateCurrentStreak(
         records: List<AttendanceRecord>,
         calendarEvents: List<CalendarEvent>,
         countExcusedAsPresent: Boolean,
         todayKey: String = DateUtils.todayKey(),
-        periodBlocks: List<AttendancePeriodBlock> = emptyList()
+        periodBlocks: List<AttendancePeriodBlock> = emptyList(),
+        lockedRange: Pair<String, String>? = null,
+        priorPresent: Int = 0,
+        priorAbsent: Int = 0,
+        schoolStartDate: String? = null
     ): Int {
-        val cleanBlocks = deduplicatePeriodBlocks(periodBlocks)
-        if (records.isEmpty() && cleanBlocks.isEmpty()) return 0
-        val recordMap = records.associateBy { it.dateKey }
+        val cleanBlocks = deduplicatePeriodBlocks(periodBlocks, lockedRange)
+        val hasPerfectBaseline = lockedRange != null && priorAbsent == 0 && priorPresent > 0
+        if (records.isEmpty() && cleanBlocks.isEmpty() && !hasPerfectBaseline) return 0
+        val recordMap = deduplicateRecords(records).associateBy { it.dateKey }
         val nonSchoolDates = calendarEvents.filter { it.nonSchoolDay }.map { it.dateKey }.toSet()
+        val validSchoolStart = schoolStartDate?.trim()?.takeIf { it.length == 10 }
 
         var cursor = todayKey
         val todayInBlock = cleanBlocks.any { it.containsDate(cursor) }
-        // If today has not been logged yet (and is not in a locked period), start from yesterday.
-        if (cursor !in recordMap && !todayInBlock) {
+        val todayInBaseline = lockedRange != null && cursor >= lockedRange.first && cursor <= lockedRange.second
+        // If today has not been logged yet (and is not in a locked period/baseline), start from yesterday.
+        if (cursor !in recordMap && !todayInBlock && !todayInBaseline) {
             cursor = DateUtils.addDays(cursor, -1)
         }
 
@@ -699,9 +706,21 @@ object AttendanceCalculator {
         var lookbackLimit = 180
         while (lookbackLimit > 0) {
             lookbackLimit--
+            if (validSchoolStart != null && cursor < validSchoolStart) {
+                break
+            }
             if (DateUtils.isWeekend(cursor) || cursor in nonSchoolDates) {
                 cursor = DateUtils.addDays(cursor, -1)
                 continue
+            }
+            if (lockedRange != null && cursor <= lockedRange.second) {
+                if (cursor >= lockedRange.first && hasPerfectBaseline) {
+                    streak++
+                    cursor = DateUtils.addDays(cursor, -1)
+                    continue
+                } else {
+                    break
+                }
             }
             val block = cleanBlocks.firstOrNull { it.containsDate(cursor) }
             if (block != null) {
@@ -737,9 +756,11 @@ object AttendanceCalculator {
         calendarEvents: List<CalendarEvent>,
         todayKey: String = DateUtils.todayKey(),
         lockedRange: Pair<String, String>? = null,
-        periodBlocks: List<AttendancePeriodBlock> = emptyList()
+        periodBlocks: List<AttendancePeriodBlock> = emptyList(),
+        priorPresent: Int = 0,
+        priorAbsent: Int = 0
     ): List<WeekDaySummary> {
-        val recordMap = records.associateBy { it.dateKey }
+        val recordMap = deduplicateRecords(records).associateBy { it.dateKey }
         val eventsByDate = calendarEvents.groupBy { it.dateKey }
         val cleanBlocks = deduplicatePeriodBlocks(periodBlocks, lockedRange)
         return DateUtils.currentWeekMonToFri().map { (label, dateKey) ->
@@ -751,6 +772,8 @@ object AttendanceCalculator {
                 !locked -> recordMap[dateKey]?.statusEnum
                 matchingBlock != null && matchingBlock.absentDays == 0 && matchingBlock.presentDays > 0 -> AttendanceStatus.PRESENT
                 matchingBlock != null && matchingBlock.presentDays == 0 && matchingBlock.absentDays > 0 -> AttendanceStatus.ABSENT
+                inBaseline && dateKey >= lockedRange!!.first && priorAbsent == 0 && priorPresent > 0 -> AttendanceStatus.PRESENT
+                inBaseline && dateKey >= lockedRange!!.first && priorPresent == 0 && priorAbsent > 0 -> AttendanceStatus.ABSENT
                 else -> null
             }
             WeekDaySummary(
@@ -1031,7 +1054,9 @@ object AttendanceCalculator {
         lockedRange: Pair<String, String>? = null,
         periodBlocks: List<AttendancePeriodBlock> = emptyList(),
         calendarEvents: List<CalendarEvent> = emptyList(),
-        schoolStartDate: String? = null
+        schoolStartDate: String? = null,
+        priorPresent: Int = 0,
+        priorAbsent: Int = 0
     ): AttendancePatternInsights {
         val nonSchoolDates = if (calendarEvents.isEmpty()) emptySet() else calendarEvents.filter { it.nonSchoolDay }.map { it.dateKey }.toSet()
         val validSchoolStart = schoolStartDate?.trim()?.takeIf { it.length == 10 }
@@ -1059,6 +1084,21 @@ object AttendanceCalculator {
         }
         cleanBlocks.forEach { block ->
             splitPeriodBlockByMonth(block, nonSchoolDates, validSchoolStart).forEach { (ym, counts) ->
+                val prev = monthlyMap[ym] ?: (0 to 0)
+                monthlyMap[ym] = (prev.first + counts.first) to (prev.second + counts.second)
+            }
+        }
+        if (lockedRange != null && (priorPresent > 0 || priorAbsent > 0)) {
+            val syntheticBaselineBlock = AttendancePeriodBlock(
+                id = "baseline",
+                userId = "",
+                startDate = lockedRange.first,
+                endDate = lockedRange.second,
+                totalSchoolDays = max(0, priorPresent) + max(0, priorAbsent),
+                presentDays = max(0, priorPresent),
+                absentDays = max(0, priorAbsent)
+            )
+            splitPeriodBlockByMonth(syntheticBaselineBlock, nonSchoolDates, validSchoolStart).forEach { (ym, counts) ->
                 val prev = monthlyMap[ym] ?: (0 to 0)
                 monthlyMap[ym] = (prev.first + counts.first) to (prev.second + counts.second)
             }
@@ -1178,6 +1218,8 @@ object AttendanceCalculator {
         } else {
             "Recovery needed: attend the next ${stats.daysNeededToRecover} consecutive school day(s)."
         }
+        val totalPresent = stats.presentDays + stats.priorPresentDays + stats.periodPresentDays
+        val totalAbsent = stats.absentDays + stats.priorAbsentDays + stats.periodAbsentDays
         return buildString {
             appendLine("80endance — GCE A/L Attendance Report")
             appendLine("Student: ${profile.fullName} (${profile.className} • ${profile.alStream})")
@@ -1185,7 +1227,7 @@ object AttendanceCalculator {
             appendLine("Scope: $scopeTitle")
             appendLine("--------------------------------")
             appendLine("Attendance: ${String.format("%.1f", stats.percentage)}% — $statusText")
-            appendLine("Present: ${stats.presentDays} | Absent: ${stats.absentDays}")
+            appendLine("Present: $totalPresent | Absent: $totalAbsent")
             appendLine("Medical: ${stats.medicalDays} | Excused: ${stats.schoolEventDays}")
             if (stats.priorPresentDays > 0 || stats.priorAbsentDays > 0) {
                 appendLine("Prior Balance Included: +${stats.priorPresentDays} Present / +${stats.priorAbsentDays} Absent")
@@ -1218,7 +1260,9 @@ object AttendanceCalculator {
             lockedRange = lockedRange,
             periodBlocks = periodBlocks,
             calendarEvents = calendarEvents,
-            schoolStartDate = schoolStartDate
+            schoolStartDate = schoolStartDate,
+            priorPresent = overallStats.priorPresentDays,
+            priorAbsent = overallStats.priorAbsentDays
         )
         val nonSchoolDates = if (calendarEvents.isEmpty()) emptySet() else calendarEvents.filter { it.nonSchoolDay }.map { it.dateKey }.toSet()
         val validSchoolStart = schoolStartDate?.trim()?.takeIf { it.length == 10 }
@@ -1371,7 +1415,9 @@ object AttendanceCalculator {
         maxMonths: Int = 6,
         lockedRange: Pair<String, String>? = null,
         calendarEvents: List<CalendarEvent> = emptyList(),
-        schoolStartDate: String? = null
+        schoolStartDate: String? = null,
+        priorPresent: Int = 0,
+        priorAbsent: Int = 0
     ): AttendancePatternInsights {
         val nonSchoolDates = if (calendarEvents.isEmpty()) emptySet() else calendarEvents.filter { it.nonSchoolDay }.map { it.dateKey }.toSet()
         val validSchoolStart = schoolStartDate?.trim()?.takeIf { it.length == 10 }
@@ -1399,6 +1445,21 @@ object AttendanceCalculator {
         }
         cleanBlocks.forEach { block ->
             splitPeriodBlockByMonth(block, nonSchoolDates, validSchoolStart).forEach { (ym, counts) ->
+                val prev = monthlyMap[ym] ?: (0 to 0)
+                monthlyMap[ym] = (prev.first + counts.first) to (prev.second + counts.second)
+            }
+        }
+        if (lockedRange != null && (priorPresent > 0 || priorAbsent > 0)) {
+            val syntheticBaselineBlock = AttendancePeriodBlock(
+                id = "baseline",
+                userId = "",
+                startDate = lockedRange.first,
+                endDate = lockedRange.second,
+                totalSchoolDays = max(0, priorPresent) + max(0, priorAbsent),
+                presentDays = max(0, priorPresent),
+                absentDays = max(0, priorAbsent)
+            )
+            splitPeriodBlockByMonth(syntheticBaselineBlock, nonSchoolDates, validSchoolStart).forEach { (ym, counts) ->
                 val prev = monthlyMap[ym] ?: (0 to 0)
                 monthlyMap[ym] = (prev.first + counts.first) to (prev.second + counts.second)
             }
@@ -2162,13 +2223,27 @@ object AttendanceCalculator {
         var absentInLastWeek = 0
         for (offset in 0..4) {
             val d = DateUtils.addDays(lastWeekMonday, offset)
+            val coveringBlock = cleanBlocks.firstOrNull { it.containsDate(d) }
+            val inBaseline = lockedRange != null && d >= lockedRange.first && d <= lockedRange.second
             val isLocked = (lockedRange != null && d <= lockedRange.second) ||
-                cleanBlocks.any { it.containsDate(d) }
+                coveringBlock != null
             val rec = if (isLocked) null else recordMap[d]
             val isOff = d in offDaySet || rec?.statusEnum == AttendanceStatus.HOLIDAY
             if (!isOff) {
                 schoolDays++
-                if (rec != null) {
+                if (coveringBlock != null) {
+                    if (coveringBlock.absentDays == 0 && coveringBlock.presentDays > 0) {
+                        attended++
+                    } else if (coveringBlock.presentDays == 0 && coveringBlock.absentDays > 0) {
+                        absentInLastWeek++
+                    }
+                } else if (inBaseline) {
+                    if (overallStats.priorAbsentDays == 0 && overallStats.priorPresentDays > 0) {
+                        attended++
+                    } else if (overallStats.priorPresentDays == 0 && overallStats.priorAbsentDays > 0) {
+                        absentInLastWeek++
+                    }
+                } else if (rec != null) {
                     when (rec.statusEnum) {
                         AttendanceStatus.PRESENT,
                         AttendanceStatus.MEDICAL,

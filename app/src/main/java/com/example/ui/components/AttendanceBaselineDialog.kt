@@ -196,15 +196,10 @@ fun AttendanceBaselineDialog(
         existingRecords.count { it.dateKey <= endDateKey }
     }
 
-    val rangeValid = when (mode) {
-        BaselineDialogMode.PERCENTAGE ->
-            startDateKey.length == 10 &&
-                endDateKey.length == 10 &&
-                startDateKey <= endDateKey &&
-                endDateKey <= todayKey
-        BaselineDialogMode.CALCULATOR ->
-            endDateKey.length == 10 && endDateKey <= todayKey
-    }
+    val rangeValid = startDateKey.length == 10 &&
+        endDateKey.length == 10 &&
+        startDateKey <= endDateKey &&
+        endDateKey <= todayKey
 
     val canSave = !isSaving &&
         rangeValid &&
@@ -265,49 +260,47 @@ fun AttendanceBaselineDialog(
                     )
                 }
 
-                // 1. From Date (shown in Enter % mode so detected school days match register range)
-                if (mode == BaselineDialogMode.PERCENTAGE) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "From (Day 1)",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        OutlinedButton(
-                            onClick = { pickingStartDate = true },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("baseline_start_date_button")
-                        ) {
-                            Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(DateUtils.formatReadableFull(startDateKey))
+                // 1. From Date (available in both Enter % and % Calculator modes so multi-term & monthly pro-rating is exact)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "From (Day 1)",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    OutlinedButton(
+                        onClick = { pickingStartDate = true },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("baseline_start_date_button")
+                    ) {
+                        Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(DateUtils.formatReadableFull(startDateKey))
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (activeTerm.startDate <= todayKey) {
+                            FilterChip(
+                                selected = startDateKey == activeTerm.startDate,
+                                onClick = {
+                                    startDateKey = activeTerm.startDate
+                                    if (endDateKey < startDateKey) endDateKey = startDateKey
+                                },
+                                label = { Text("${activeTerm.name} Start") }
+                            )
                         }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            if (activeTerm.startDate <= todayKey) {
-                                FilterChip(
-                                    selected = startDateKey == activeTerm.startDate,
-                                    onClick = {
-                                        startDateKey = activeTerm.startDate
-                                        if (endDateKey < startDateKey) endDateKey = startDateKey
-                                    },
-                                    label = { Text("${activeTerm.name} Start") }
-                                )
-                            }
-                            if (yearStartTerm != null && yearStartTerm.startDate != activeTerm.startDate && yearStartTerm.startDate <= todayKey) {
-                                FilterChip(
-                                    selected = startDateKey == yearStartTerm.startDate,
-                                    onClick = {
-                                        startDateKey = yearStartTerm.startDate
-                                        if (endDateKey < startDateKey) endDateKey = startDateKey
-                                    },
-                                    label = { Text("${yearStartTerm.academicYear} Day 1") }
-                                )
-                            }
+                        if (yearStartTerm != null && yearStartTerm.startDate != activeTerm.startDate && yearStartTerm.startDate <= todayKey) {
+                            FilterChip(
+                                selected = startDateKey == yearStartTerm.startDate,
+                                onClick = {
+                                    startDateKey = yearStartTerm.startDate
+                                    if (endDateKey < startDateKey) endDateKey = startDateKey
+                                },
+                                label = { Text("${yearStartTerm.academicYear} Day 1") }
+                            )
                         }
                     }
                 }

@@ -396,7 +396,9 @@ fun AttendancePatternsAndChartCard(
             maxMonths = 6,
             lockedRange = profile?.lockedBaselineRange,
             calendarEvents = calendarEvents,
-            schoolStartDate = schoolStartDate
+            schoolStartDate = schoolStartDate,
+            priorPresent = profile?.priorPresentCount ?: 0,
+            priorAbsent = profile?.priorAbsentCount ?: 0
         )
     }
 

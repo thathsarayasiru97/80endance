@@ -1126,15 +1126,38 @@ fun HomeScreen(
                             AttendanceStatus.SCHOOL_EVENT -> semantic.schoolEvent
                             AttendanceStatus.HOLIDAY -> semantic.poya
                         }
+                        val targetCardBg = when (todayRec?.statusEnum) {
+                            null -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                            AttendanceStatus.PRESENT -> semantic.presentContainer.copy(alpha = 0.36f)
+                            AttendanceStatus.MEDICAL -> semantic.medicalContainer.copy(alpha = 0.38f)
+                            AttendanceStatus.SCHOOL_EVENT -> semantic.schoolEventContainer.copy(alpha = 0.38f)
+                            AttendanceStatus.ABSENT -> semantic.absentContainer.copy(alpha = 0.38f)
+                            AttendanceStatus.HOLIDAY -> semantic.poyaContainer.copy(alpha = 0.38f)
+                        }
+                        val targetBorderColor = when (todayRec?.statusEnum) {
+                            null -> MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                            AttendanceStatus.PRESENT -> semantic.present.copy(alpha = 0.38f)
+                            AttendanceStatus.MEDICAL -> semantic.medical.copy(alpha = 0.38f)
+                            AttendanceStatus.SCHOOL_EVENT -> semantic.schoolEvent.copy(alpha = 0.38f)
+                            AttendanceStatus.ABSENT -> semantic.absent.copy(alpha = 0.38f)
+                            AttendanceStatus.HOLIDAY -> semantic.poya.copy(alpha = 0.38f)
+                        }
+                        val animatedTodayCardBg by animateColorAsState(
+                            targetValue = targetCardBg,
+                            animationSpec = tween(280),
+                            label = "today_checkin_card_bg"
+                        )
+                        val animatedTodayBorder by animateColorAsState(
+                            targetValue = targetBorderColor,
+                            animationSpec = tween(280),
+                            label = "today_checkin_card_border"
+                        )
                         Card(
                             shape = RoundedCornerShape(22.dp),
                             colors = CardDefaults.cardColors(
-                                containerColor = if (todayRec == null) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerLowest
-                                }
+                                containerColor = animatedTodayCardBg
                             ),
+                            border = BorderStroke(1.dp, animatedTodayBorder),
                             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1194,14 +1217,24 @@ fun HomeScreen(
                                                     modifier = Modifier.size(20.dp)
                                                 )
                                             }
-                                            Text(
-                                                text = when {
+                                            AnimatedContent(
+                                                targetState = when {
                                                     todayRec != null -> "Today: ${todayRec.statusEnum.label}"
                                                     else -> "Did you attend school today?"
                                                 },
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
+                                                transitionSpec = {
+                                                    (fadeIn(tween(200)) + slideInVertically { 10 })
+                                                        .togetherWith(fadeOut(tween(150)) + slideOutVertically { -10 })
+                                                },
+                                                label = "today_status_title_anim"
+                                            ) { titleText ->
+                                                Text(
+                                                    text = titleText,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
                                         }
                                         if (todayRec?.note?.isNotBlank() == true) {
                                             Text(
@@ -1301,6 +1334,12 @@ fun HomeScreen(
                         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .animateContentSize(
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioLowBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
                             .testTag("home_catchup_card")
                     ) {
                         Column(
@@ -1508,6 +1547,23 @@ fun HomeScreen(
                                     }",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = semantic.onPoyaContainer.copy(alpha = 0.85f)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Surface(
+                                color = semantic.poya.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    text = when (daysAway) {
+                                        0 -> "TODAY"
+                                        1 -> "1 DAY"
+                                        else -> "${daysAway}D"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = semantic.onPoyaContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
                         }

@@ -265,6 +265,46 @@ class AdminViewModel(
         }
     }
 
+    private suspend fun syncStudentCountersAndTrendSummary(
+        student: UserProfile,
+        records: List<AttendanceRecord> = uiState.value.selectedStudentRecords,
+        periodBlocks: List<AttendancePeriodBlock> = uiState.value.selectedStudentPeriodBlocks
+    ) {
+        val state = uiState.value
+        val schoolStartKey = state.appSettings.effectiveSchoolStartDate(student.alExamYear)
+        val studentEvents = AttendanceCalculator.filterCalendarEventsForStudent(
+            events = state.calendarEvents,
+            profile = student,
+            userId = student.userId
+        )
+        repository.reconcileUserCountersWithPeriodBlocks(
+            userId = student.userId,
+            records = records,
+            periodBlocks = periodBlocks,
+            lockedBaselineRange = student.lockedBaselineRange,
+            calendarEvents = studentEvents,
+            schoolStartDate = schoolStartKey
+        )
+        if (!student.guestObserver) {
+            val summary = AttendanceCalculator.buildStudentTrendSummary(
+                userId = student.userId,
+                records = records,
+                periodBlocks = periodBlocks,
+                priorPresent = student.priorPresentCount,
+                priorAbsent = student.priorAbsentCount,
+                grade = student.grade,
+                alStream = student.alStream,
+                className = student.className,
+                lockedRange = student.lockedBaselineRange,
+                calendarEvents = studentEvents,
+                schoolStartDate = schoolStartKey
+            )
+            if (summary.totalCounted > 0) {
+                repository.upsertStudentTrendSummary(summary)
+            }
+        }
+    }
+
     fun overrideStudentAttendance(
         student: UserProfile,
         dateKey: String,
@@ -275,6 +315,7 @@ class AdminViewModel(
         viewModelScope.launch {
             _isBusy.value = true
             val termId = AttendanceCalculator.resolveTermIdForDate(dateKey, uiState.value.terms)
+            val currentRecords = uiState.value.selectedStudentRecords
             val res = repository.upsertAttendance(
                 targetUserId = student.userId,
                 dateKey = dateKey,
@@ -283,8 +324,21 @@ class AdminViewModel(
                 subjectTags = emptyList(),
                 note = note,
                 markedBy = "admin",
-                existingRecords = uiState.value.selectedStudentRecords
+                existingRecords = currentRecords
             )
+            if (res.isSuccess) {
+                val updatedRecords = currentRecords.filterNot { it.dateKey == dateKey } +
+                    AttendanceRecord(
+                        id = dateKey,
+                        userId = student.userId,
+                        dateKey = dateKey,
+                        termId = termId,
+                        status = status.raw,
+                        note = note,
+                        markedBy = "admin"
+                    )
+                syncStudentCountersAndTrendSummary(student, records = updatedRecords)
+            }
             _isBusy.value = false
             res.onSuccess {
                 _snackbar.value = "Updated ${student.greetingName} (${DateUtils.formatReadableShort(dateKey)})"
@@ -297,11 +351,16 @@ class AdminViewModel(
 
     fun deleteStudentAttendance(student: UserProfile, dateKey: String) {
         viewModelScope.launch {
+            val currentRecords = uiState.value.selectedStudentRecords
             val res = repository.deleteAttendance(
                 targetUserId = student.userId,
                 dateKey = dateKey,
-                existingRecords = uiState.value.selectedStudentRecords
+                existingRecords = currentRecords
             )
+            if (res.isSuccess) {
+                val updatedRecords = currentRecords.filterNot { it.dateKey == dateKey }
+                syncStudentCountersAndTrendSummary(student, records = updatedRecords)
+            }
             res.onSuccess { _snackbar.value = "Deleted attendance record ($dateKey)" }
                 .onFailure { e -> _snackbar.value = e.message ?: "Delete failed" }
         }
@@ -310,7 +369,12 @@ class AdminViewModel(
     fun deleteStudentPeriodBlock(student: UserProfile, periodId: String) {
         viewModelScope.launch {
             _isBusy.value = true
+            val currentBlocks = uiState.value.selectedStudentPeriodBlocks
             val res = repository.deletePeriodBlock(student.userId, periodId)
+            if (res.isSuccess) {
+                val updatedBlocks = currentBlocks.filterNot { it.id == periodId }
+                syncStudentCountersAndTrendSummary(student, periodBlocks = updatedBlocks)
+            }
             _isBusy.value = false
             res.onSuccess {
                 _snackbar.value = "Unlocked time period for ${student.greetingName}"
@@ -324,6 +388,9 @@ class AdminViewModel(
         viewModelScope.launch {
             _isBusy.value = true
             val res = repository.setUserGuestObserverAdmin(student, guestObserver)
+            if (res.isSuccess && !guestObserver) {
+                syncStudentCountersAndTrendSummary(student.copy(guestObserver = false))
+            }
             _isBusy.value = false
             res.onSuccess {
                 _snackbar.value = if (guestObserver) {
@@ -398,8 +465,18 @@ class AdminViewModel(
                 priorPresentCount = priorPresent,
                 priorAbsentCount = priorAbsent,
                 setupCompleted = true,
-                isExisting = true
+                isExisting = true,
+                photoUrl = student.photoUrl
             )
+            if (res.isSuccess) {
+                val updatedStudent = student.copy(
+                    className = className,
+                    alStream = alStream,
+                    priorPresentCount = priorPresent,
+                    priorAbsentCount = priorAbsent
+                )
+                syncStudentCountersAndTrendSummary(updatedStudent)
+            }
             _isBusy.value = false
             res.onSuccess {
                 _snackbar.value = "Updated ${student.greetingName}'s details"

@@ -127,7 +127,7 @@ fun PeriodAttendanceDialog(
         if (!rangeValid) false
         else {
             val baseRange = profile?.lockedBaselineRange
-            baseRange != null && startDateKey <= baseRange.second && endDateKey >= baseRange.first
+            baseRange != null && startDateKey <= baseRange.second
         }
     }
     val overlappingRecordsCount = remember(startDateKey, endDateKey, existingRecords, rangeValid) {

@@ -607,8 +607,10 @@ class AttendanceRepository(
                     }
                     put("setupCompleted", setupCompleted)
                     if (cleanPhotoUrl != null) put("photoUrl", cleanPhotoUrl)
-                    put("appVersionName", BuildConfig.VERSION_NAME.take(40))
-                    put("appVersionCode", BuildConfig.VERSION_CODE)
+                    if (targetUserId == auth.currentUser?.uid) {
+                        put("appVersionName", BuildConfig.VERSION_NAME.take(40))
+                        put("appVersionCode", BuildConfig.VERSION_CODE)
+                    }
                     put("updatedAt", FieldValue.serverTimestamp())
                 }
                 docRef.update(updates).awaitOfflineAware()

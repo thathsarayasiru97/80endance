@@ -498,14 +498,20 @@ class AttendanceViewModel(
             calendarEvents = effectiveEvents,
             countExcusedAsPresent = countExcused,
             todayKey = todayKey,
-            periodBlocks = periodBlocks
+            periodBlocks = periodBlocks,
+            lockedRange = lockedRange,
+            priorPresent = profile?.priorPresentCount ?: 0,
+            priorAbsent = profile?.priorAbsentCount ?: 0,
+            schoolStartDate = schoolStartKey
         )
         val weekly = AttendanceCalculator.calculateWeeklySummary(
             records = bundle.records,
             calendarEvents = effectiveEvents,
             todayKey = todayKey,
             lockedRange = lockedRange,
-            periodBlocks = periodBlocks
+            periodBlocks = periodBlocks,
+            priorPresent = profile?.priorPresentCount ?: 0,
+            priorAbsent = profile?.priorAbsentCount ?: 0
         )
         val nextHoliday = AttendanceCalculator.nextUpcomingPoyaOrHoliday(effectiveEvents, todayKey)
         val examYear = profile?.alExamYear ?: settings.currentAcademicYear
@@ -1041,7 +1047,7 @@ class AttendanceViewModel(
                 reminderEnabled = reminderEnabled,
                 reminderHour = reminderHour,
                 reminderMinute = reminderMinute,
-                countExcusedAsPresent = true,
+                countExcusedAsPresent = countExcusedAsPresent,
                 priorPresentCount = priorPresentCount,
                 priorAbsentCount = priorAbsentCount,
                 setupCompleted = true,
@@ -1393,7 +1399,11 @@ class AttendanceViewModel(
                     calendarEvents = previousState.calendarEvents,
                     countExcusedAsPresent = previousState.profile?.countExcusedAsPresent ?: true,
                     todayKey = DateUtils.todayKey(),
-                    periodBlocks = previousState.periodBlocks
+                    periodBlocks = previousState.periodBlocks,
+                    lockedRange = previousState.profile?.lockedBaselineRange,
+                    priorPresent = previousState.profile?.priorPresentCount ?: 0,
+                    priorAbsent = previousState.profile?.priorAbsentCount ?: 0,
+                    schoolStartDate = previousState.effectiveSchoolStartDateKey
                 )
                 val prefs = localPrefs.getSnapshot()
                 if (afterStreak < prefs.lastCelebratedStreak) {
@@ -1441,7 +1451,11 @@ class AttendanceViewModel(
             calendarEvents = previousState.calendarEvents,
             countExcusedAsPresent = countExcused,
             todayKey = todayKey,
-            periodBlocks = simulatedBlocks
+            periodBlocks = simulatedBlocks,
+            lockedRange = previousState.profile?.lockedBaselineRange,
+            priorPresent = previousState.profile?.priorPresentCount ?: 0,
+            priorAbsent = previousState.profile?.priorAbsentCount ?: 0,
+            schoolStartDate = previousState.effectiveSchoolStartDateKey
         )
         if (afterStreak < prefs.lastCelebratedStreak) {
             localPrefs.markCelebratedStreak(afterStreak)
@@ -1452,7 +1466,9 @@ class AttendanceViewModel(
             calendarEvents = previousState.calendarEvents,
             todayKey = todayKey,
             lockedRange = previousState.profile?.lockedBaselineRange,
-            periodBlocks = simulatedBlocks
+            periodBlocks = simulatedBlocks,
+            priorPresent = previousState.profile?.priorPresentCount ?: 0,
+            priorAbsent = previousState.profile?.priorAbsentCount ?: 0
         )
 
         // 1. Recovery celebration: climbed back above 80%!

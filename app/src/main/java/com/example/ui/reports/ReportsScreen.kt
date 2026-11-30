@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -102,7 +103,9 @@ fun ReportsScreen(
             maxMonths = 6,
             lockedRange = profile?.lockedBaselineRange,
             calendarEvents = state.calendarEvents,
-            schoolStartDate = state.effectiveSchoolStartDateKey
+            schoolStartDate = state.effectiveSchoolStartDateKey,
+            priorPresent = profile?.priorPresentCount ?: 0,
+            priorAbsent = profile?.priorAbsentCount ?: 0
         )
     }
 
@@ -315,19 +318,55 @@ fun ReportsScreen(
                                     .clip(RoundedCornerShape(50))
                             )
 
+                            val totalPresentInScope = stats.presentDays + stats.priorPresentDays + stats.periodPresentDays
+                            val totalAbsentInScope = stats.absentDays + stats.priorAbsentDays + stats.periodAbsentDays
+                            val lockedPresInScope = stats.priorPresentDays + stats.periodPresentDays
+                            val lockedAbsInScope = stats.priorAbsentDays + stats.periodAbsentDays
+                            val denom = stats.totalCountedDays.coerceAtLeast(1).toFloat()
+
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                StatTile("Present", stats.presentDays, semantic.presentContainer, semantic.onPresentContainer, Modifier.weight(1f))
-                                StatTile("Absent", stats.absentDays, semantic.absentContainer, semantic.onAbsentContainer, Modifier.weight(1f))
+                                StatTile(
+                                    label = "Present",
+                                    value = totalPresentInScope,
+                                    bg = semantic.presentContainer,
+                                    fg = semantic.onPresentContainer,
+                                    shareFraction = if (stats.totalCountedDays > 0) (totalPresentInScope / denom).coerceIn(0f, 1f) else 0f,
+                                    subtitle = if (lockedPresInScope > 0) "${stats.presentDays} daily + $lockedPresInScope locked" else null,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                StatTile(
+                                    label = "Absent",
+                                    value = totalAbsentInScope,
+                                    bg = semantic.absentContainer,
+                                    fg = semantic.onAbsentContainer,
+                                    shareFraction = if (stats.totalCountedDays > 0) (totalAbsentInScope / denom).coerceIn(0f, 1f) else 0f,
+                                    subtitle = if (lockedAbsInScope > 0) "${stats.absentDays} daily + $lockedAbsInScope locked" else null,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                StatTile("Medical", stats.medicalDays, semantic.medicalContainer, semantic.onMedicalContainer, Modifier.weight(1f))
-                                StatTile("Excused", stats.schoolEventDays, semantic.schoolEventContainer, semantic.onSchoolEventContainer, Modifier.weight(1f))
+                                StatTile(
+                                    label = "Medical",
+                                    value = stats.medicalDays,
+                                    bg = semantic.medicalContainer,
+                                    fg = semantic.onMedicalContainer,
+                                    shareFraction = if (stats.totalCountedDays > 0) (stats.medicalDays / denom).coerceIn(0f, 1f) else 0f,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                StatTile(
+                                    label = "Excused",
+                                    value = stats.schoolEventDays,
+                                    bg = semantic.schoolEventContainer,
+                                    fg = semantic.onSchoolEventContainer,
+                                    shareFraction = if (stats.totalCountedDays > 0) (stats.schoolEventDays / denom).coerceIn(0f, 1f) else 0f,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
 
                             if (stats.priorPresentDays > 0 || stats.priorAbsentDays > 0 || stats.periodPresentDays > 0 || stats.periodAbsentDays > 0) {
@@ -625,25 +664,75 @@ private fun StatTile(
     value: Int,
     bg: Color,
     fg: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    shareFraction: Float? = null,
+    subtitle: String? = null
 ) {
+    val animatedShare by animateFloatAsState(
+        targetValue = (shareFraction ?: 0f).coerceIn(0f, 1f),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "stat_tile_share_$label"
+    )
     Surface(
         color = bg,
         shape = RoundedCornerShape(16.dp),
         modifier = modifier
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            RollingCounterText(
-                count = value,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = fg
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                RollingCounterText(
+                    count = value,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = fg
+                )
+                if (shareFraction != null && value > 0) {
+                    Text(
+                        text = "${(shareFraction * 100f).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = fg.copy(alpha = 0.72f)
+                    )
+                }
+            }
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = fg.copy(alpha = 0.85f)
+                fontWeight = FontWeight.SemiBold,
+                color = fg.copy(alpha = 0.88f)
             )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = fg.copy(alpha = 0.72f)
+                )
+            }
+            if (shareFraction != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(fg.copy(alpha = 0.14f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(animatedShare)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(fg.copy(alpha = 0.75f))
+                    )
+                }
+            }
         }
     }
 }

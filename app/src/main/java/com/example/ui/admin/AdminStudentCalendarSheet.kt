@@ -661,30 +661,74 @@ fun AdminStudentCalendarSheet(
                                 )
                             }
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                if (selectedRecord != null) {
-                                    IconButton(
-                                        onClick = { onDeleteDateAttendance(selectedDateKey) },
-                                        modifier = Modifier.testTag("admin_clear_selected_date")
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val isSelectedLocked = selectedPeriodBlock != null || isSelectedBaselineLocked
+                                if (isSelectedLocked) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        shape = RoundedCornerShape(50)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Lock,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = "Locked",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                            )
+                                        }
+                                    }
+                                    if (selectedPeriodBlock != null) {
+                                        OutlinedButton(
+                                            onClick = { onDeletePeriodBlock(selectedPeriodBlock.id) },
+                                            modifier = Modifier.testTag("admin_unlock_selected_period")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.LockOpen,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Unlock")
+                                        }
+                                    }
+                                } else {
+                                    if (selectedRecord != null) {
+                                        IconButton(
+                                            onClick = { onDeleteDateAttendance(selectedDateKey) },
+                                            modifier = Modifier.testTag("admin_clear_selected_date")
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.DeleteOutline,
+                                                contentDescription = "Clear Date Attendance",
+                                                tint = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                    }
+                                    FilledTonalButton(
+                                        onClick = { onLogOrOverrideDate(selectedDateKey) },
+                                        modifier = Modifier.testTag("admin_override_selected_date")
                                     ) {
                                         Icon(
-                                            Icons.Rounded.DeleteOutline,
-                                            contentDescription = "Clear Date Attendance",
-                                            tint = MaterialTheme.colorScheme.error
+                                            Icons.Rounded.Edit,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
                                         )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(if (selectedRecord != null) "Edit" else "Log Day")
                                     }
-                                }
-                                FilledTonalButton(
-                                    onClick = { onLogOrOverrideDate(selectedDateKey) },
-                                    modifier = Modifier.testTag("admin_override_selected_date")
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Edit,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(if (selectedRecord != null) "Edit" else "Log Day")
                                 }
                             }
                         }

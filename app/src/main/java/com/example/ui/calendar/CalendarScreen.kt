@@ -1,6 +1,7 @@
 package com.example.ui.calendar
 
 import androidx.compose.animation.AnimatedContent
+import com.example.data.AttendanceCalculator
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -528,15 +529,39 @@ fun CalendarScreen(
                             }
                         }
 
+                        val displayedMonthStats = remember(
+                            state.attendanceRecords,
+                            state.periodBlocks,
+                            displayedEvents,
+                            profile,
+                            monthPrefix,
+                            state.effectiveSchoolStartDateKey,
+                            state.activeTerm.minEligibilityPercent
+                        ) {
+                            AttendanceCalculator.calculateStats(
+                                records = state.attendanceRecords,
+                                thresholdPercent = state.activeTerm.minEligibilityPercent,
+                                countExcusedAsPresent = profile?.countExcusedAsPresent ?: true,
+                                includePriorBalance = profile?.lockedBaselineRange != null,
+                                priorPresent = profile?.priorPresentCount ?: 0,
+                                priorAbsent = profile?.priorAbsentCount ?: 0,
+                                monthPrefixFilter = monthPrefix,
+                                lockedRange = profile?.lockedBaselineRange,
+                                periodBlocks = state.periodBlocks,
+                                calendarEvents = displayedEvents,
+                                schoolStartDate = state.effectiveSchoolStartDateKey
+                            )
+                        }
+
                         Spacer(modifier = Modifier.height(6.dp))
 
-                        // Multi-Day Bulk Select toggle & action toolbar
-                        if (onBulkLogAttendance != null) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                        // Multi-Day Bulk Select toggle & live Displayed Month Standing pill
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (onBulkLogAttendance != null) {
                                 FilterChip(
                                     selected = bulkSelectMode,
                                     onClick = {
@@ -558,21 +583,48 @@ fun CalendarScreen(
                                     },
                                     modifier = Modifier.testTag("calendar_bulk_select_toggle")
                                 )
-                                if (bulkSelectMode && selectedBulkDates.isNotEmpty()) {
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        shape = RoundedCornerShape(999.dp),
-                                        modifier = Modifier.clickable { selectedBulkDates = emptySet() }
-                                    ) {
-                                        Text(
-                                            text = "Clear",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                        )
-                                    }
+                            } else {
+                                Spacer(modifier = Modifier.width(1.dp))
+                            }
+
+                            if (bulkSelectMode && selectedBulkDates.isNotEmpty()) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier.clickable { selectedBulkDates = emptySet() }
+                                ) {
+                                    Text(
+                                        text = "Clear",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            } else if (displayedMonthStats.totalCountedDays > 0) {
+                                val monthEligible = displayedMonthStats.eligible
+                                Surface(
+                                    color = if (monthEligible) semantic.presentContainer else semantic.absentContainer,
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier.testTag("calendar_month_standing_pill")
+                                ) {
+                                    Text(
+                                        text = String.format(
+                                            java.util.Locale.US,
+                                            "%.1f%% • %d/%dd",
+                                            displayedMonthStats.percentage,
+                                            displayedMonthStats.effectiveAttended,
+                                            displayedMonthStats.totalCountedDays
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (monthEligible) semantic.onPresentContainer else semantic.onAbsentContainer,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
                                 }
                             }
+                        }
+
+                        if (onBulkLogAttendance != null) {
 
                             AnimatedVisibility(
                                 visible = bulkSelectMode,

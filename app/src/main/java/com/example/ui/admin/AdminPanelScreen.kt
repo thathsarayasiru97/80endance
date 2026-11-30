@@ -2,8 +2,10 @@ package com.example.ui.admin
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -175,25 +177,39 @@ fun AdminPanelScreen(
                     }
                 },
                 actions = {
+                    val configActive = selectedTab == 6
+                    val configContainerColor by animateColorAsState(
+                        targetValue = if (configActive) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        },
+                        animationSpec = tween(240),
+                        label = "admin_config_btn_bg"
+                    )
+                    val configContentColor by animateColorAsState(
+                        targetValue = if (configActive) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        },
+                        animationSpec = tween(240),
+                        label = "admin_config_btn_fg"
+                    )
                     FilledTonalButton(
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            selectedTab = 6
+                            if (selectedTab != 6) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedTab = 6
+                            }
                         },
                         colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = if (selectedTab == 6) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            },
-                            contentColor = if (selectedTab == 6) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            }
+                            containerColor = configContainerColor,
+                            contentColor = configContentColor
                         ),
                         modifier = Modifier
                             .padding(end = 8.dp)
+                            .springPressScale()
                             .testTag("admin_topbar_config_button")
                     ) {
                         Icon(
@@ -311,18 +327,46 @@ fun AdminPanelScreen(
             val openFeedbackCount = remember(state.feedbackItems) {
                 state.feedbackItems.count { it.statusEnum == FeedbackStatus.OPEN }
             }
-            fun selectTab(index: Int) {
-                if (selectedTab != index) {
+            // Visual tab order in the Admin tab bar:
+            // Position 0 -> Notices (id 0)
+            // Position 1 -> Students (id 1)
+            // Position 2 -> Config (id 6)
+            // Position 3 -> Notify (id 2)
+            // Position 4 -> Calendar (id 3)
+            // Position 5 -> Catalog (id 4)
+            // Position 6 -> Feedback (id 5)
+            val adminTabVisualOrder = remember { listOf(0, 1, 6, 2, 3, 4, 5) }
+            val visualTabIndex = adminTabVisualOrder.indexOf(selectedTab).coerceAtLeast(0)
+            fun selectTab(tabId: Int) {
+                if (selectedTab != tabId) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    selectedTab = index
+                    selectedTab = tabId
                 }
             }
-            PrimaryScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 8.dp) {
-                Tab(selected = selectedTab == 0, onClick = { selectTab(0) }, text = { Text("Notices") })
+            PrimaryScrollableTabRow(
+                selectedTabIndex = visualTabIndex,
+                edgePadding = 8.dp,
+                containerColor = MaterialTheme.colorScheme.surface
+            ) {
+                Tab(
+                    selected = selectedTab == 0,
+                    onClick = { selectTab(0) },
+                    text = {
+                        Text(
+                            text = "Notices",
+                            fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                )
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectTab(1) },
-                    text = { Text("Students (${state.activeStudentCount})") }
+                    text = {
+                        Text(
+                            text = "Students (${state.activeStudentCount})",
+                            fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
                 )
                 Tab(
                     selected = selectedTab == 6,
@@ -337,17 +381,44 @@ fun AdminPanelScreen(
                                 contentDescription = null,
                                 modifier = Modifier.size(15.dp)
                             )
-                            Text("Config", fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "Config",
+                                fontWeight = if (selectedTab == 6) FontWeight.Bold else FontWeight.SemiBold
+                            )
                         }
                     },
                     modifier = Modifier.testTag("admin_tab_config")
                 )
-                Tab(selected = selectedTab == 2, onClick = { selectTab(2) }, text = { Text("Notify") }, modifier = Modifier.testTag("admin_tab_notify"))
-                Tab(selected = selectedTab == 3, onClick = { selectTab(3) }, text = { Text("Calendar") })
+                Tab(
+                    selected = selectedTab == 2,
+                    onClick = { selectTab(2) },
+                    text = {
+                        Text(
+                            text = "Notify",
+                            fontWeight = if (selectedTab == 2) FontWeight.Bold else FontWeight.Medium
+                        )
+                    },
+                    modifier = Modifier.testTag("admin_tab_notify")
+                )
+                Tab(
+                    selected = selectedTab == 3,
+                    onClick = { selectTab(3) },
+                    text = {
+                        Text(
+                            text = "Calendar",
+                            fontWeight = if (selectedTab == 3) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                )
                 Tab(
                     selected = selectedTab == 4,
                     onClick = { selectTab(4) },
-                    text = { Text("Catalog") },
+                    text = {
+                        Text(
+                            text = "Catalog",
+                            fontWeight = if (selectedTab == 4) FontWeight.Bold else FontWeight.Medium
+                        )
+                    },
                     modifier = Modifier.testTag("admin_tab_catalog")
                 )
                 Tab(
@@ -355,7 +426,8 @@ fun AdminPanelScreen(
                     onClick = { selectTab(5) },
                     text = {
                         Text(
-                            if (openFeedbackCount > 0) "Feedback ($openFeedbackCount)" else "Feedback"
+                            text = if (openFeedbackCount > 0) "Feedback ($openFeedbackCount)" else "Feedback",
+                            fontWeight = if (selectedTab == 5) FontWeight.Bold else FontWeight.Medium
                         )
                     }
                 )
@@ -368,7 +440,7 @@ fun AdminPanelScreen(
             ) {
                 SmoothTabContent(
                     targetState = selectedTab,
-                    orderOf = { it },
+                    orderOf = { tabId -> adminTabVisualOrder.indexOf(tabId).coerceAtLeast(0) },
                     label = "admin_tab_transition"
                 ) { activeTab ->
                 when (activeTab) {
