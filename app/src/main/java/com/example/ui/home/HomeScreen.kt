@@ -977,7 +977,7 @@ fun HomeScreen(
                         }
                     }
 
-                    nonSchoolEv != null && todayRec == null -> {
+                    nonSchoolEv != null -> {
                         Card(
                             shape = RoundedCornerShape(22.dp),
                             colors = CardDefaults.cardColors(
@@ -988,45 +988,83 @@ fun HomeScreen(
                                 .fillMaxWidth()
                                 .testTag("home_no_school_card")
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(18.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Surface(
-                                    color = semantic.poya.copy(alpha = 0.16f),
-                                    shape = RoundedCornerShape(16.dp),
-                                    modifier = Modifier.size(48.dp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.EventBusy,
-                                            contentDescription = "No school today",
-                                            tint = semantic.onPoyaContainer,
-                                            modifier = Modifier.size(24.dp)
+                                    Surface(
+                                        color = semantic.poya.copy(alpha = 0.16f),
+                                        shape = RoundedCornerShape(16.dp),
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.EventBusy,
+                                                contentDescription = "No school today",
+                                                tint = semantic.onPoyaContainer,
+                                                modifier = Modifier.size(24.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(14.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${DateUtils.formatReadableShort(todayKey)} • No School",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = semantic.onPoyaContainer.copy(alpha = 0.8f)
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = nonSchoolEv.title,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = semantic.onPoyaContainer
+                                        )
+                                        Text(
+                                            text = "Scheduled off day — attendance is not required and won't affect your 80% eligibility.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = semantic.onPoyaContainer.copy(alpha = 0.85f)
                                         )
                                     }
                                 }
-                                Spacer(modifier = Modifier.width(14.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${DateUtils.formatReadableShort(todayKey)} • No School",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = semantic.onPoyaContainer.copy(alpha = 0.8f)
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = nonSchoolEv.title,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = semantic.onPoyaContainer
-                                    )
-                                    Text(
-                                        text = "Scheduled off day — won't affect your 80% attendance.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = semantic.onPoyaContainer.copy(alpha = 0.85f)
-                                    )
+                                if (todayRec != null) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.68f),
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = "Ignored entry (${todayRec.statusEnum.label}) on a No School day",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            TextButton(
+                                                onClick = { onUndoSwipeDate(todayKey) },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                modifier = Modifier.testTag("home_clear_stale_no_school_record")
+                                            ) {
+                                                Text(
+                                                    text = "Clear Entry",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

@@ -906,7 +906,7 @@ fun StreakAndWeeklyCard(
                     }
                     val bg by animateColorAsState(targetValue = targetBg, animationSpec = tween(280), label = "week_bg_$idx")
                     val fg by animateColorAsState(targetValue = targetFg, animationSpec = tween(280), label = "week_fg_$idx")
-                    val canTapDay = !day.isFuture && !day.isLocked
+                    val canTapDay = !day.isFuture && !day.isLocked && day.holidayLabel == null
 
                     var popped by remember(day.dateKey) { mutableStateOf(false) }
                     LaunchedEffect(day.dateKey) {

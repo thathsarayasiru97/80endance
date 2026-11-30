@@ -1660,9 +1660,10 @@ fun CalendarScreen(
 
                 val isSelectedWeekend = DateUtils.isWeekend(dateKey)
                 val isSelectedFuture = dateKey > todayKey
-                val isSelectedBeforeStart = !isSelectedWeekend && state.isBeforeSchoolStart(dateKey)
+                val selectedNonSchoolEvent = events.firstOrNull { it.nonSchoolDay }
+                val isSelectedBeforeStart = !isSelectedWeekend && selectedNonSchoolEvent == null && state.isBeforeSchoolStart(dateKey)
                 val lockingPeriod = state.lockingPeriodFor(dateKey)
-                val isSelectedLocked = !isSelectedWeekend && !isSelectedBeforeStart && state.isDateLocked(dateKey)
+                val isSelectedLocked = !isSelectedWeekend && selectedNonSchoolEvent == null && !isSelectedBeforeStart && state.isDateLocked(dateKey)
 
                 when {
                     isSelectedWeekend -> {
@@ -1672,6 +1673,58 @@ fun CalendarScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(bottom = 24.dp)
                         )
+                    }
+                    selectedNonSchoolEvent != null -> {
+                        Surface(
+                            color = semantic.poyaContainer.copy(alpha = 0.65f),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = if (record != null) 8.dp else 24.dp)
+                                .testTag("calendar_no_school_day_notice")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.EventBusy,
+                                    contentDescription = "No school day",
+                                    tint = semantic.onPoyaContainer
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = "No School — Attendance Not Required",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = semantic.onPoyaContainer
+                                    )
+                                    Text(
+                                        text = "${selectedNonSchoolEvent.title} is an official non-school day and is excluded from your 80% attendance calculation.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = semantic.onPoyaContainer.copy(alpha = 0.88f)
+                                    )
+                                }
+                            }
+                        }
+                        if (record != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    onDeleteDate(dateKey)
+                                    selectedDateKey = null
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 24.dp)
+                                    .testTag("calendar_clear_stale_no_school_record")
+                            ) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Clear Ignored Entry (${record.statusEnum.label})")
+                            }
+                        }
                     }
                     isSelectedBeforeStart -> {
                         Surface(

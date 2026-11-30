@@ -74,8 +74,9 @@ fun AdminCalendarEventEditorDialog(
     var title by remember(editingEvent) { mutableStateOf(editingEvent?.title.orEmpty()) }
     var dateKey by remember(editingEvent, initialDateKey) { mutableStateOf(editingEvent?.dateKey ?: initialDateKey) }
     var eventType by remember(editingEvent) {
-        mutableStateOf(editingEvent?.eventTypeEnum ?: CalendarEventType.SCHOOL_EVENT)
+        mutableStateOf(editingEvent?.eventTypeEnum ?: CalendarEventType.SCHOOL_HOLIDAY)
     }
+    var userExplicitlyChoseType by remember(editingEvent) { mutableStateOf(editingEvent != null) }
     var note by remember(editingEvent) { mutableStateOf(editingEvent?.description.orEmpty()) }
 
     val initTargetAll = remember(editingEvent) {
@@ -211,7 +212,10 @@ fun AdminCalendarEventEditorDialog(
                     CalendarEventType.schoolUpdateTypes.forEach { t ->
                         FilterChip(
                             selected = eventType == t,
-                            onClick = { eventType = t },
+                            onClick = {
+                                eventType = t
+                                userExplicitlyChoseType = true
+                            },
                             label = { Text(t.label) },
                             modifier = Modifier.testTag("admin_event_type_${t.raw}")
                         )
@@ -231,7 +235,10 @@ fun AdminCalendarEventEditorDialog(
                     CalendarEventType.sriLankanHolidayTypes.forEach { t ->
                         FilterChip(
                             selected = eventType == t,
-                            onClick = { eventType = t },
+                            onClick = {
+                                eventType = t
+                                userExplicitlyChoseType = true
+                            },
                             label = { Text(t.label) },
                             modifier = Modifier.testTag("admin_event_type_${t.raw}")
                         )
@@ -270,16 +277,27 @@ fun AdminCalendarEventEditorDialog(
 
                 OutlinedTextField(
                     value = title,
-                    onValueChange = { title = it.take(100) },
+                    onValueChange = { newTitle ->
+                        title = newTitle.take(100)
+                        if (!userExplicitlyChoseType &&
+                            eventType == CalendarEventType.SCHOOL_EVENT &&
+                            Regex("\\b(no\\s+school|school\\s+closed|school\\s+holiday)\\b", RegexOption.IGNORE_CASE)
+                                .containsMatchIn(title)
+                        ) {
+                            eventType = CalendarEventType.SCHOOL_HOLIDAY
+                        }
+                    },
                     label = { Text("Title *") },
                     placeholder = {
                         Text(
                             when (eventType) {
                                 CalendarEventType.STUDY_LEAVE -> "e.g., Study Leave (Between Term Tests)"
-                                CalendarEventType.SCHOOL_HOLIDAY -> "e.g., Sports Meet Prep — No School"
+                                CalendarEventType.SCHOOL_HOLIDAY -> "e.g., Special Holiday — No School"
+                                CalendarEventType.TERM_BREAK -> "e.g., Term 2 Vacation"
                                 CalendarEventType.EXAM -> "e.g., Term 2 Physics Paper I"
                                 CalendarEventType.POYA -> "e.g., Unduvap Full Moon Poya Day"
-                                else -> "e.g., Sports Day Rehearsal, No School"
+                                CalendarEventType.PUBLIC_HOLIDAY -> "e.g., National Independence Day"
+                                CalendarEventType.SCHOOL_EVENT -> "e.g., Inter-House Sports Meet, Science Exhibition"
                             }
                         )
                     },

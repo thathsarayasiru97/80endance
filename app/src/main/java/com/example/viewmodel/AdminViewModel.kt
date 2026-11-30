@@ -174,7 +174,7 @@ class AdminViewModel(
             students = students,
             notices = notices,
             terms = terms.ifEmpty { SriLankaCalendarDefaults.defaultTerms },
-            calendarEvents = events.ifEmpty { SriLankaCalendarDefaults.defaultEvents },
+            calendarEvents = SriLankaCalendarDefaults.mergeEventsWithDefaults(events),
             feedbackItems = sec.feedback,
             broadcasts = sec.broadcasts,
             onlineNowCount = onlineNowCount,

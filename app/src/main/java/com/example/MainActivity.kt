@@ -576,15 +576,17 @@ private fun AuthenticatedAppShell(
         }
     }
 
-    LaunchedEffect(openCheckInFromNotification, state.profile?.setupCompleted) {
-        if (openCheckInFromNotification && state.profile?.setupCompleted == true) {
-            attendanceViewModel.openCheckInPopup(DateUtils.todayKey())
+    LaunchedEffect(openCheckInFromNotification, state.isLoading, state.profile?.setupCompleted) {
+        if (openCheckInFromNotification && !state.isLoading && state.profile?.setupCompleted == true) {
+            if (state.todayIsSchoolDay) {
+                attendanceViewModel.openCheckInPopup(DateUtils.todayKey())
+            }
             onConsumeNotificationTrigger()
         }
     }
 
-    LaunchedEffect(pendingShortcutAction, state.profile?.setupCompleted) {
-        if (pendingShortcutAction != null && state.profile?.setupCompleted == true) {
+    LaunchedEffect(pendingShortcutAction, state.isLoading, state.profile?.setupCompleted) {
+        if (pendingShortcutAction != null && !state.isLoading && state.profile?.setupCompleted == true) {
             when (pendingShortcutAction) {
                 AppConstants.SHORTCUT_MARK_PRESENT -> {
                     currentTab = AppTab.HOME
@@ -959,8 +961,17 @@ private fun AuthenticatedAppShell(
     }
 
     // Smart Daily Check-In Modal Popup (Auto-triggered after reminder time OR manual tap)
-    val activeCheckInDate = manualCheckInDate
+    val manualCheckInIsPreview by attendanceViewModel.manualCheckInIsPreview.collectAsStateWithLifecycle()
+    val rawCheckInDate = manualCheckInDate
         ?: if (state.shouldAutoShowCheckIn) DateUtils.todayKey() else null
+    val activeCheckInDate = rawCheckInDate?.takeIf { d ->
+        manualCheckInIsPreview || (
+            !DateUtils.isWeekend(d) &&
+                !state.calendarEvents.any { it.dateKey == d && it.nonSchoolDay } &&
+                !state.isDateLocked(d) &&
+                !state.isBeforeSchoolStart(d)
+            )
+    }
 
     if (activeCheckInDate != null) {
         val existingRec = remember(state.attendanceRecords, activeCheckInDate) {

@@ -110,4 +110,23 @@ object SriLankaCalendarDefaults {
         CalendarEvent("poya_2027_11", "Il Full Moon Poya Day", "2027-11-13", "poya", 2027, "Sri Lankan Full Moon Poya holiday", true),
         CalendarEvent("poya_2027_12", "Unduvap Full Moon Poya Day", "2027-12-13", "poya", 2027, "Sri Lankan Full Moon Poya holiday", true)
     )
+
+    /**
+     * Merges custom Firestore calendar events with the built-in Sri Lankan default holidays
+     * so adding a single custom "No School" update never wipes out all default Poya and public holidays.
+     * Any Firestore event whose ID matches a default event overrides that default event.
+     */
+    fun mergeEventsWithDefaults(firestoreEvents: List<CalendarEvent>): List<CalendarEvent> {
+        if (firestoreEvents.isEmpty()) return defaultEvents
+        val firestoreById = firestoreEvents.associateBy { it.id }
+        val merged = mutableListOf<CalendarEvent>()
+        defaultEvents.forEach { defEvent ->
+            val override = firestoreById[defEvent.id]
+            if (override == null) {
+                merged.add(defEvent)
+            }
+        }
+        merged.addAll(firestoreEvents.filter { it.published })
+        return merged.sortedWith(compareBy<CalendarEvent> { it.dateKey }.thenBy { it.id })
+    }
 }

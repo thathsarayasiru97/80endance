@@ -440,7 +440,7 @@ class AttendanceViewModel(
         val settings = extras.settings
         val profile = bundle.profile
         val effectiveTerms = bundle.terms.ifEmpty { SriLankaCalendarDefaults.defaultTerms }
-        val rawEvents = bundle.events.ifEmpty { SriLankaCalendarDefaults.defaultEvents }
+        val rawEvents = SriLankaCalendarDefaults.mergeEventsWithDefaults(bundle.events)
         val effectiveEvents = AttendanceCalculator.filterCalendarEventsForStudent(rawEvents, profile, currentUserId)
         val todayKey = DateUtils.todayKey()
         val activeTerm = AttendanceCalculator.resolveActiveTerm(effectiveTerms, todayKey)
@@ -529,6 +529,26 @@ class AttendanceViewModel(
             periodBlocks.any { it.containsDate(todayKey) }
         val todayIsSchoolDay = !todayIsWeekend && todayNonSchoolEvent == null && !todayIsLocked && todayKey >= schoolStartKey
 
+        // If a non-preview manual check-in dialog is open for a date that is now a No School day or locked, close it automatically
+        val openCheckInDate = _manualCheckInDate.value
+        if (openCheckInDate != null && !_manualCheckInIsPreview.value) {
+            val isOpenDateNonSchool = DateUtils.isWeekend(openCheckInDate) ||
+                effectiveEvents.any { it.dateKey == openCheckInDate && it.nonSchoolDay }
+            val isOpenDateLocked = profile?.isDateInLockedBaseline(openCheckInDate) == true ||
+                periodBlocks.any { it.containsDate(openCheckInDate) }
+            if (isOpenDateNonSchool || isOpenDateLocked || openCheckInDate < schoolStartKey) {
+                _manualCheckInDate.value = null
+            }
+        }
+
+        // If today is not a school day (e.g. marked No School) or attendance is already logged, dismiss any active reminder notification
+        if (!todayIsSchoolDay || todayRecord != null) {
+            runCatching {
+                androidx.core.app.NotificationManagerCompat.from(appContext)
+                    .cancel(ReminderScheduler.NOTIFICATION_ID)
+            }
+        }
+
         val (nowHour, nowMinute) = DateUtils.currentHourMinute()
         val remHour = profile?.reminderHour ?: prefs.hour
         val remMin = profile?.reminderMinute ?: prefs.minute
@@ -577,8 +597,11 @@ class AttendanceViewModel(
                     streak = streak,
                     termName = activeTerm.name,
                     todayDateKey = todayKey,
-                    todayStatusLabel = todayRecord?.statusEnum?.label
-                        ?: if (todayIsLocked) "Locked" else null,
+                    todayStatusLabel = if (todayNonSchoolEvent != null) {
+                        null
+                    } else {
+                        todayRecord?.statusEnum?.label ?: if (todayIsLocked) "Locked" else null
+                    },
                     todayNoSchoolTitle = todayNonSchoolEvent?.title,
                     signedIn = true,
                     weekDays = AttendanceWidgetStore.toWidgetWeekDays(weekly),
@@ -769,6 +792,12 @@ class AttendanceViewModel(
             todayKey = todayKey,
             hourOfDay = nowHour
         )
+        if (!pollWindow.isOpen) {
+            runCatching {
+                androidx.core.app.NotificationManagerCompat.from(appContext)
+                    .cancel(ReminderScheduler.POLL_NOTIFICATION_ID)
+            }
+        }
         val effectivePollVotes = if (isGuestObserver && localState.localGuestVote?.targetDateKey == pollWindow.targetDateKey) {
             extras.nextDayVotes.filterNot { it.userId == currentUserId } + localState.localGuestVote
         } else {
@@ -979,11 +1008,17 @@ class AttendanceViewModel(
             _snackbarMessage.value = "You can't mark attendance for future dates"
             return
         }
-        if (uiState.value.isBeforeSchoolStart(dateKey)) {
-            _snackbarMessage.value = "Attendance starts from ${DateUtils.formatReadableShort(uiState.value.effectiveSchoolStartDateKey)}"
+        val state = uiState.value
+        val nonSchoolEv = state.calendarEvents.firstOrNull { it.dateKey == dateKey && it.nonSchoolDay }
+        if (nonSchoolEv != null) {
+            _snackbarMessage.value = "${nonSchoolEv.title} is marked as No School — no attendance needed"
             return
         }
-        if (uiState.value.isDateLocked(dateKey)) {
+        if (state.isBeforeSchoolStart(dateKey)) {
+            _snackbarMessage.value = "Attendance starts from ${DateUtils.formatReadableShort(state.effectiveSchoolStartDateKey)}"
+            return
+        }
+        if (state.isDateLocked(dateKey)) {
             _snackbarMessage.value = "This day is locked inside a saved attendance period"
             return
         }

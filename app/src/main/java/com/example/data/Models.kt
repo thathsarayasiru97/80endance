@@ -432,7 +432,18 @@ data class CalendarEvent(
         get() = CalendarEventTargetType.fromRaw(targetType)
 
     val nonSchoolDay: Boolean
-        get() = eventTypeEnum != CalendarEventType.EXAM && eventTypeEnum != CalendarEventType.SCHOOL_EVENT
+        get() {
+            if (eventTypeEnum != CalendarEventType.EXAM && eventTypeEnum != CalendarEventType.SCHOOL_EVENT) {
+                return true
+            }
+            if (eventTypeEnum == CalendarEventType.SCHOOL_EVENT) {
+                val combined = "${title.trim()} ${description.orEmpty().trim()}"
+                if (NO_SCHOOL_TITLE_REGEX.containsMatchIn(combined)) {
+                    return true
+                }
+            }
+            return false
+        }
 
     val isSriLankanHoliday: Boolean
         get() = eventTypeEnum.isSriLankanHoliday
@@ -471,9 +482,12 @@ data class CalendarEvent(
         }
 
     fun appliesToStudent(profile: UserProfile?, userId: String = profile?.userId.orEmpty()): Boolean {
+        val effectiveUserId = userId.ifBlank {
+            profile?.userId?.ifBlank { profile.id }.orEmpty()
+        }
         if (hasMultiAudienceTargeting) {
             if (targetAll == true) return true
-            if (userId.isNotBlank() && targetUserIds.any { it == userId }) return true
+            if (effectiveUserId.isNotBlank() && targetUserIds.any { it == effectiveUserId }) return true
             if (profile == null) return false
             val grade = profile.grade.trim()
             val stream = profile.alStream.trim()
@@ -497,6 +511,13 @@ data class CalendarEvent(
                     !targetValue.isNullOrBlank() &&
                     profile.className.trim().equals(targetValue.trim(), ignoreCase = true)
         }
+    }
+
+    companion object {
+        private val NO_SCHOOL_TITLE_REGEX = Regex(
+            "\\b(no\\s+school|school\\s+closed|school\\s+holiday|special\\s+holiday|study\\s+leave|term\\s+break|term\\s+vacation|poya)\\b",
+            RegexOption.IGNORE_CASE
+        )
     }
 }
 

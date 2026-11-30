@@ -573,7 +573,12 @@ fun AdminStudentCalendarSheet(
                                             hasPoya = isPoya,
                                             hasNonSchoolEvent = isNonSchoolEvent && !isPoya,
                                             onClick = {
-                                                if (selectedDateKey == dateKey && !isLockedDate) {
+                                                val canEditCell = !isLockedDate &&
+                                                    !isNonSchoolEvent &&
+                                                    dayOfWeek < 5 &&
+                                                    !isBeforeSchoolStart &&
+                                                    dateKey <= todayKey
+                                                if (selectedDateKey == dateKey && canEditCell) {
                                                     onLogOrOverrideDate(dateKey)
                                                 } else {
                                                     selectedDateKey = dateKey
@@ -613,8 +618,14 @@ fun AdminStudentCalendarSheet(
                 // Selected Day Inspector & Quick Action Row
                 val selectedRecord = recordsByDate[selectedDateKey]
                 val selectedEvents = eventsByDate[selectedDateKey].orEmpty()
+                val selectedNonSchoolEvent = selectedEvents.firstOrNull { it.nonSchoolDay }
                 val selectedPeriodBlock = periodBlocks.firstOrNull { it.containsDate(selectedDateKey) }
                 val isSelectedBaselineLocked = student.isDateInLockedBaseline(selectedDateKey)
+                val isSelectedWeekend = DateUtils.isWeekend(selectedDateKey)
+                val isSelectedFuture = selectedDateKey > todayKey
+                val isSelectedBeforeStart = !isSelectedWeekend &&
+                    effectiveSchoolStartDate.isNotBlank() &&
+                    selectedDateKey < effectiveSchoolStartDate
 
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -638,6 +649,17 @@ fun AdminStudentCalendarSheet(
                                     fontWeight = FontWeight.Bold
                                 )
                                 val statusSubtitle = when {
+                                    isSelectedWeekend -> "Weekend — no attendance tracked"
+                                    selectedNonSchoolEvent != null -> {
+                                        val extra = if (selectedRecord != null) {
+                                            " • Ignored entry: ${selectedRecord.statusEnum.label}"
+                                        } else {
+                                            " • Excluded from attendance"
+                                        }
+                                        "No School: ${selectedNonSchoolEvent.title}$extra"
+                                    }
+                                    isSelectedBeforeStart -> "Before school start (${DateUtils.formatReadableShort(effectiveSchoolStartDate)})"
+                                    isSelectedFuture -> "Upcoming date — not yet loggable"
                                     selectedPeriodBlock != null -> {
                                         val title = selectedPeriodBlock.label?.takeIf { it.isNotBlank() } ?: "Locked Time Period"
                                         "Covered by $title (${selectedPeriodBlock.presentDays}P / ${selectedPeriodBlock.absentDays}A)"
@@ -666,68 +688,111 @@ fun AdminStudentCalendarSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 val isSelectedLocked = selectedPeriodBlock != null || isSelectedBaselineLocked
-                                if (isSelectedLocked) {
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.secondaryContainer,
-                                        shape = RoundedCornerShape(50)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                when {
+                                    isSelectedLocked -> {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.secondaryContainer,
+                                            shape = RoundedCornerShape(50)
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Lock,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                modifier = Modifier.size(14.dp)
-                                            )
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Lock,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                Text(
+                                                    text = "Locked",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                                )
+                                            }
+                                        }
+                                        if (selectedPeriodBlock != null) {
+                                            OutlinedButton(
+                                                onClick = { onDeletePeriodBlock(selectedPeriodBlock.id) },
+                                                modifier = Modifier.testTag("admin_unlock_selected_period")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.LockOpen,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Unlock")
+                                            }
+                                        }
+                                    }
+                                    selectedNonSchoolEvent != null -> {
+                                        Surface(
+                                            color = semantic.poyaContainer,
+                                            shape = RoundedCornerShape(50)
+                                        ) {
                                             Text(
-                                                text = "Locked",
+                                                text = "No School",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                                color = semantic.onPoyaContainer,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                             )
                                         }
+                                        if (selectedRecord != null) {
+                                            IconButton(
+                                                onClick = { onDeleteDateAttendance(selectedDateKey) },
+                                                modifier = Modifier.testTag("admin_clear_selected_date")
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.DeleteOutline,
+                                                    contentDescription = "Clear Stale Date Attendance",
+                                                    tint = MaterialTheme.colorScheme.error
+                                                )
+                                            }
+                                        }
                                     }
-                                    if (selectedPeriodBlock != null) {
-                                        OutlinedButton(
-                                            onClick = { onDeletePeriodBlock(selectedPeriodBlock.id) },
-                                            modifier = Modifier.testTag("admin_unlock_selected_period")
+                                    isSelectedWeekend || isSelectedFuture || isSelectedBeforeStart -> {
+                                        if (selectedRecord != null) {
+                                            IconButton(
+                                                onClick = { onDeleteDateAttendance(selectedDateKey) },
+                                                modifier = Modifier.testTag("admin_clear_selected_date")
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.DeleteOutline,
+                                                    contentDescription = "Clear Date Attendance",
+                                                    tint = MaterialTheme.colorScheme.error
+                                                )
+                                            }
+                                        }
+                                    }
+                                    else -> {
+                                        if (selectedRecord != null) {
+                                            IconButton(
+                                                onClick = { onDeleteDateAttendance(selectedDateKey) },
+                                                modifier = Modifier.testTag("admin_clear_selected_date")
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.DeleteOutline,
+                                                    contentDescription = "Clear Date Attendance",
+                                                    tint = MaterialTheme.colorScheme.error
+                                                )
+                                            }
+                                        }
+                                        FilledTonalButton(
+                                            onClick = { onLogOrOverrideDate(selectedDateKey) },
+                                            modifier = Modifier.testTag("admin_override_selected_date")
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Rounded.LockOpen,
+                                                Icons.Rounded.Edit,
                                                 contentDescription = null,
-                                                modifier = Modifier.size(15.dp)
+                                                modifier = Modifier.size(16.dp)
                                             )
                                             Spacer(Modifier.width(4.dp))
-                                            Text("Unlock")
+                                            Text(if (selectedRecord != null) "Edit" else "Log Day")
                                         }
-                                    }
-                                } else {
-                                    if (selectedRecord != null) {
-                                        IconButton(
-                                            onClick = { onDeleteDateAttendance(selectedDateKey) },
-                                            modifier = Modifier.testTag("admin_clear_selected_date")
-                                        ) {
-                                            Icon(
-                                                Icons.Rounded.DeleteOutline,
-                                                contentDescription = "Clear Date Attendance",
-                                                tint = MaterialTheme.colorScheme.error
-                                            )
-                                        }
-                                    }
-                                    FilledTonalButton(
-                                        onClick = { onLogOrOverrideDate(selectedDateKey) },
-                                        modifier = Modifier.testTag("admin_override_selected_date")
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.Edit,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(if (selectedRecord != null) "Edit" else "Log Day")
                                     }
                                 }
                             }

@@ -855,9 +855,18 @@ class AttendanceRepository(
                     .toObjects(CalendarEvent::class.java)
             }
         }.getOrNull()
-        val rawEvents = fetched?.takeIf { it.isNotEmpty() } ?: SriLankaCalendarDefaults.defaultEvents
-        val applicableEvents = AttendanceCalculator.filterCalendarEventsForStudent(rawEvents, profile)
-        return !AttendanceCalculator.isSchoolDay(dateKey, applicableEvents)
+        val rawEvents = SriLankaCalendarDefaults.mergeEventsWithDefaults(fetched.orEmpty())
+        val applicableEvents = AttendanceCalculator.filterCalendarEventsForStudent(rawEvents, profile, uid)
+        if (!AttendanceCalculator.isSchoolDay(dateKey, applicableEvents)) {
+            return true
+        }
+        if (dateKey == DateUtils.todayKey()) {
+            val snap = com.example.system.AttendanceWidgetStore.load(appContext)
+            if (!snap.todayNoSchoolTitle.isNullOrBlank()) {
+                return true
+            }
+        }
+        return false
     }
 
     suspend fun hasLoggedAttendance(userId: String, dateKey: String): Boolean {
@@ -883,13 +892,14 @@ class AttendanceRepository(
                     .get().await().toObjects(AttendanceRecord::class.java)
             }
         }.getOrNull().orEmpty()
-        val events = runCatching {
+        val fetchedEvents = runCatching {
             withTimeoutOrNull(2_500L) {
                 db.collection("calendar_events").whereEqualTo("published", true)
                     .get().await().toObjects(CalendarEvent::class.java)
             }
-        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: SriLankaCalendarDefaults.defaultEvents
-        return Triple(profile, records, AttendanceCalculator.filterCalendarEventsForStudent(events, profile))
+        }.getOrNull().orEmpty()
+        val events = SriLankaCalendarDefaults.mergeEventsWithDefaults(fetchedEvents)
+        return Triple(profile, records, AttendanceCalculator.filterCalendarEventsForStudent(events, profile, userId))
     }
 
     suspend fun getQuickWidgetPeriodBlocks(userId: String): List<AttendancePeriodBlock> {
@@ -1647,12 +1657,13 @@ class AttendanceRepository(
             }
         }.getOrNull() ?: AppSettings()
         val schoolStartKey = settings.effectiveSchoolStartDate(profile?.alExamYear)
-        val rawEvents = runCatching {
+        val fetchedEvents = runCatching {
             withTimeoutOrNull(1_500L) {
                 db.collection("calendar_events").whereEqualTo("published", true)
                     .get().await().toObjects(CalendarEvent::class.java)
             }
-        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: SriLankaCalendarDefaults.defaultEvents
+        }.getOrNull().orEmpty()
+        val rawEvents = SriLankaCalendarDefaults.mergeEventsWithDefaults(fetchedEvents)
         val effectiveEvents = AttendanceCalculator.filterCalendarEventsForStudent(rawEvents, profile, targetUserId)
         val nonSchoolDates = effectiveEvents.filter { it.nonSchoolDay }.map { it.dateKey }.toSet()
 
@@ -2130,7 +2141,39 @@ class AttendanceRepository(
         val path = "calendar_events/$eventId"
         return try {
             requireUserId()
-            db.collection("calendar_events").document(eventId).delete().awaitOfflineAware()
+            val cleanId = eventId.trim()
+            require(cleanId.isNotEmpty()) { "Invalid event ID" }
+            val isDefaultId = SriLankaCalendarDefaults.defaultEvents.any { it.id == cleanId }
+            if (isDefaultId) {
+                val docRef = db.collection("calendar_events").document(cleanId)
+                val exists = runCatching { docRef.get().await().exists() }.getOrDefault(false)
+                if (exists) {
+                    docRef.update(
+                        mapOf(
+                            "published" to false,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).awaitOfflineAware()
+                } else {
+                    val defEv = SriLankaCalendarDefaults.defaultEvents.first { it.id == cleanId }
+                    docRef.set(
+                        mapOf(
+                            "title" to defEv.title,
+                            "dateKey" to defEv.dateKey,
+                            "eventType" to defEv.eventType,
+                            "academicYear" to defEv.academicYear,
+                            "description" to defEv.description,
+                            "published" to false,
+                            "targetType" to CalendarEventTargetType.ALL.raw,
+                            "targetAll" to true,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).awaitOfflineAware()
+                }
+            } else {
+                db.collection("calendar_events").document(cleanId).delete().awaitOfflineAware()
+            }
             scheduleSyncIfOffline()
             Result.success(Unit)
         } catch (e: CancellationException) {

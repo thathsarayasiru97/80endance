@@ -73,6 +73,9 @@ class DailyReminderReceiver : BroadcastReceiver() {
 
     private suspend fun handleDailyReminder(context: Context, rescheduleRegular: Boolean) {
         val prefs = LocalPreferencesStore(context).getSnapshot()
+        if (rescheduleRegular && !prefs.enabled) {
+            return
+        }
         // Always reschedule the next school day for regular alarms
         if (rescheduleRegular && prefs.enabled) {
             ReminderScheduler.scheduleDailyReminder(context, true, prefs.hour, prefs.minute)
@@ -82,10 +85,19 @@ class DailyReminderReceiver : BroadcastReceiver() {
         if (DateUtils.isWeekend(todayKey)) {
             return
         }
-        val repository = AttendanceRepository(context.applicationContext)
+        val appCtx = context.applicationContext
+        val repository = AttendanceRepository(appCtx)
         val uid = Firebase.auth.currentUser?.uid
-        if (!uid.isNullOrBlank() && repository.hasLoggedAttendance(uid, todayKey)) {
-            return
+        if (!uid.isNullOrBlank()) {
+            val (profile, records, events) = repository.getQuickWidgetMetrics(uid, todayKey)
+            val (settings, _) = repository.getQuickWidgetSettingsAndTerms()
+            val periodBlocks = repository.getQuickWidgetPeriodBlocks(uid)
+            val schoolStartKey = settings.effectiveSchoolStartDate(profile?.alExamYear)
+            if (todayKey < schoolStartKey) return
+            if (records.any { it.dateKey == todayKey }) return
+            if (events.any { it.dateKey == todayKey && it.nonSchoolDay }) return
+            if (profile?.isDateInLockedBaseline(todayKey) == true) return
+            if (periodBlocks.any { it.containsDate(todayKey) }) return
         }
         val isNonSchoolDay = runCatching {
             repository.isPublishedNonSchoolDay(todayKey)

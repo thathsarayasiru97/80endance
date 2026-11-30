@@ -1518,6 +1518,72 @@ class AttendanceCalculatorTest {
         assertTrue(reportText.contains("Present: 10 | Absent: 1"))
         assertTrue(reportText.contains("Counted Days: 10 / 11"))
     }
+
+    @Test
+    fun mondayMarkedNoSchoolByAdminExcludesAttendancePromptsAndPreservesDefaultHolidays() {
+        // 1) Admin adds a custom Monday "No School" update (even if saved with eventType = "school_event" or "school_holiday")
+        val customMondayNoSchool = CalendarEvent(
+            id = "no_school_2026-11-30",
+            title = "No School — Special Closure",
+            dateKey = "2026-11-30",
+            eventType = CalendarEventType.SCHOOL_EVENT.raw,
+            description = "School closed for everyone on Monday",
+            published = true,
+            targetAll = true
+        )
+        assertTrue(customMondayNoSchool.nonSchoolDay)
+
+        // 2) Merging custom Firestore event preserves all 40 default Sri Lankan Poya & public holidays
+        val merged = com.example.data.SriLankaCalendarDefaults.mergeEventsWithDefaults(listOf(customMondayNoSchool))
+        assertTrue(merged.any { it.id == "no_school_2026-11-30" })
+        assertTrue(merged.any { it.id == "poya_2026_11" })
+        assertTrue(merged.any { it.id == "hol_2026_xmas" })
+        assertEquals(com.example.data.SriLankaCalendarDefaults.defaultEvents.size + 1, merged.size)
+
+        // 3) Monday 2026-11-30 is NOT a school day, is excluded from unlogged recent school days, and shows Holiday in weekly strip
+        val student = UserProfile(
+            id = "uid_student_1",
+            grade = "Grade 13",
+            alStream = "Physical Science",
+            className = "13M1",
+            setupCompleted = true
+        )
+        val filtered = AttendanceCalculator.filterCalendarEventsForStudent(merged, student, "uid_student_1")
+        assertFalse(AttendanceCalculator.isSchoolDay("2026-11-30", filtered))
+
+        val unlogged = AttendanceCalculator.findUnloggedRecentSchoolDays(
+            records = emptyList(),
+            calendarEvents = filtered,
+            activeTermStartDate = "2026-11-27",
+            todayKey = "2026-12-01",
+            lookbackCalendarDays = 5
+        )
+        assertFalse(unlogged.contains("2026-11-30"))
+        assertTrue(unlogged.contains("2026-11-27"))
+
+        // Even if a stale attendance record exists on Monday 2026-11-30, weekly summary and stats treat Monday as No School
+        val staleRecord = AttendanceRecord(
+            dateKey = "2026-11-30",
+            status = AttendanceStatus.PRESENT.raw
+        )
+        val weekly = AttendanceCalculator.calculateWeeklySummary(
+            records = listOf(staleRecord),
+            calendarEvents = filtered,
+            todayKey = "2026-11-30"
+        )
+        val mondayStatus = weekly.first { it.dateKey == "2026-11-30" }
+        assertEquals("No School — Special Closure", mondayStatus.holidayLabel)
+
+        val stats = AttendanceCalculator.calculateStats(
+            records = listOf(staleRecord),
+            thresholdPercent = 80,
+            includePriorBalance = false,
+            priorPresent = 0,
+            priorAbsent = 0,
+            calendarEvents = filtered
+        )
+        assertEquals(0, stats.totalCountedDays)
+    }
 }
 
 
