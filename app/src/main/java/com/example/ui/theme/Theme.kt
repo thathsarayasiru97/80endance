@@ -23,7 +23,7 @@ data class LiquidGlassStyleConfig(
     val preset: GlassMaterialPreset = GlassMaterialPreset.BALANCED,
     val intensity: Float = GlassMaterialPreset.BALANCED.defaultIntensity,
     val ambientBackdropPreset: AmbientBackdropPreset = AmbientBackdropPreset.INDIGO_AURORA,
-    val ambientMotionEnabled: Boolean = true,
+    val ambientMotionEnabled: Boolean = false,
     val frostedHeroCardsEnabled: Boolean = false
 ) {
     val clampedIntensity: Float get() = intensity.coerceIn(0f, 1f)

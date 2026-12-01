@@ -119,23 +119,6 @@ data class LiquidGlassNavItem(
  * while automatically keeping True Black AMOLED mode ultra-subtle.
  */
 @Composable
-private fun rememberAmbientDriftPhaseState(shouldAnimate: Boolean): State<Float> {
-    if (!shouldAnimate) {
-        return remember { mutableFloatStateOf(0f) }
-    }
-    val infiniteTransition = rememberInfiniteTransition(label = "ambient_mesh_motion")
-    return infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 16_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "ambient_drift_phase"
-    )
-}
-
-@Composable
 fun LiquidGlassBackdropHost(
     modifier: Modifier = Modifier,
     backdropPresetOverride: AmbientBackdropPreset? = null,
@@ -147,13 +130,6 @@ fun LiquidGlassBackdropHost(
     val isOled = LocalIsOledBlack.current
     val glassStyle = LocalLiquidGlassStyle.current
     val activePreset = backdropPresetOverride ?: glassStyle.ambientBackdropPreset
-
-    val shouldAnimate = glassStyle.ambientMotionEnabled &&
-        !isOled &&
-        activePreset != AmbientBackdropPreset.PURE_MINIMAL
-
-    // Read strictly inside Canvas draw scope (never during composition) to keep 120Hz zero-recomposition
-    val driftPhaseState = rememberAmbientDriftPhaseState(shouldAnimate)
 
     val currentHour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
     val timeTint = remember(currentHour) {
@@ -243,15 +219,7 @@ fun LiquidGlassBackdropHost(
             drawRect(color = bgColor)
 
             if (activePreset != AmbientBackdropPreset.PURE_MINIMAL) {
-                val effectivePhase = driftPhaseState.value
-                val dx1 = cos(effectivePhase) * size.width * 0.04f
-                val dy1 = sin(effectivePhase) * size.height * 0.03f
-                val dx2 = sin(effectivePhase * 0.85f) * size.width * 0.045f
-                val dy2 = cos(effectivePhase * 0.85f) * size.height * 0.035f
-                val dx3 = cos(effectivePhase * 0.7f + 1.4f) * size.width * 0.04f
-                val dy3 = sin(effectivePhase * 0.7f + 1.4f) * size.height * 0.03f
-
-                val c1 = Offset(size.width * 0.14f + dx1, size.height * 0.12f + dy1)
+                val c1 = Offset(size.width * 0.14f, size.height * 0.12f)
                 val r1 = size.minDimension * 0.72f
                 drawCircle(
                     brush = Brush.radialGradient(
@@ -263,7 +231,7 @@ fun LiquidGlassBackdropHost(
                     radius = r1
                 )
 
-                val c2 = Offset(size.width * 0.88f + dx2, size.height * 0.36f + dy2)
+                val c2 = Offset(size.width * 0.88f, size.height * 0.36f)
                 val r2 = size.minDimension * 0.65f
                 drawCircle(
                     brush = Brush.radialGradient(
@@ -275,7 +243,7 @@ fun LiquidGlassBackdropHost(
                     radius = r2
                 )
 
-                val c3 = Offset(size.width * 0.32f + dx3, size.height * 0.86f + dy3)
+                val c3 = Offset(size.width * 0.32f, size.height * 0.86f)
                 val r3 = size.minDimension * 0.68f
                 drawCircle(
                     brush = Brush.radialGradient(
@@ -405,70 +373,95 @@ fun LiquidGlassButton(
     }
 
     val effectiveTint = tint ?: Color.Unspecified
-    val defaultSurfaceColor = if (isDark) {
-        Color.White.copy(alpha = if (enabled) lerp(0.08f, 0.22f, glassIntensity) else 0.06f)
+    val baseGlassVeil = if (isDark) {
+        Color(0xFF0F172A).copy(alpha = if (enabled) lerp(0.72f, 0.84f, glassIntensity) else 0.55f)
     } else {
-        Color.White.copy(alpha = if (enabled) lerp(0.36f, 0.64f, glassIntensity) else 0.25f)
+        Color.White.copy(alpha = if (enabled) lerp(0.84f, 0.94f, glassIntensity) else 0.65f)
     }
-    val effectiveContentColor = if (enabled) contentColor else contentColor.copy(alpha = 0.45f)
+    val tintFillAlpha = if (isDark) 0.24f else 0.16f
+    val borderColor = when {
+        effectiveTint.isSpecified -> effectiveTint.copy(alpha = if (isDark) 0.55f else 0.42f)
+        isDark -> Color.White.copy(alpha = 0.24f)
+        else -> MaterialTheme.colorScheme.outlineVariant
+    }
+
+    // Ensure high-contrast readable label/icon color against the button surface in both light & dark themes
+    val readableContentColor = remember(contentColor, effectiveTint, isDark) {
+        val rawColor = if (contentColor.isSpecified) contentColor else if (effectiveTint.isSpecified) effectiveTint else Color.Unspecified
+        when {
+            !rawColor.isSpecified -> if (isDark) Color.White else Color(0xFF0F172A)
+            isDark && rawColor.luminance() < 0.38f -> androidx.compose.ui.graphics.lerp(rawColor, Color.White, 0.52f)
+            !isDark && rawColor.luminance() > 0.55f -> androidx.compose.ui.graphics.lerp(rawColor, Color(0xFF0F172A), 0.52f)
+            else -> rawColor
+        }
+    }
+    val effectiveContentColor = if (enabled) readableContentColor else readableContentColor.copy(alpha = 0.45f)
 
     val backdropModifier = if (backdrop != null) {
-        Modifier.drawBackdrop(
-            backdrop = backdrop,
-            shape = { shape },
-            effects = {
-                vibrancy()
-                blur(lerp(1.5f, 8f, glassIntensity).dp.toPx())
-                lens(
-                    lerp(8f, 15f, glassIntensity).dp.toPx(),
-                    lerp(16f, 28f, glassIntensity).dp.toPx()
-                )
-            },
-            highlight = { Highlight.Default },
-            shadow = { Shadow.Default },
-            layerBlock = if (enabled) {
-                {
-                    val width = size.width.coerceAtLeast(1f)
-                    val height = size.height.coerceAtLeast(1f)
+        Modifier
+            .drawBackdrop(
+                backdrop = backdrop,
+                shape = { shape },
+                effects = {
+                    blur(lerp(4f, 12f, glassIntensity).dp.toPx())
+                    lens(
+                        lerp(4f, 9f, glassIntensity).dp.toPx(),
+                        lerp(8f, 16f, glassIntensity).dp.toPx()
+                    )
+                },
+                highlight = { Highlight.Default.copy(alpha = 0.45f) },
+                shadow = { Shadow(radius = 6.dp, color = Color.Black.copy(alpha = if (isDark) 0.22f else 0.08f)) },
+                layerBlock = if (enabled) {
+                    {
+                        val width = size.width.coerceAtLeast(1f)
+                        val height = size.height.coerceAtLeast(1f)
 
-                    val progress = interactiveHighlight.pressProgress
-                    val scale = lerp(1f, 1f + 4f.dp.toPx() / height, progress)
+                        val progress = interactiveHighlight.pressProgress
+                        val scale = lerp(1f, 1f + 3f.dp.toPx() / height, progress)
 
-                    val maxOffset = size.minDimension.coerceAtLeast(1f)
-                    val initialDerivative = 0.08f
-                    val rawOffset = interactiveHighlight.offset
-                    val relX = (rawOffset.x - width * 0.5f) * progress
-                    val relY = (rawOffset.y - height * 0.5f) * progress
-                    translationX = maxOffset * tanh(initialDerivative * relX / maxOffset)
-                    translationY = maxOffset * tanh(initialDerivative * relY / maxOffset)
+                        val maxOffset = size.minDimension.coerceAtLeast(1f)
+                        val initialDerivative = 0.06f
+                        val rawOffset = interactiveHighlight.offset
+                        val relX = (rawOffset.x - width * 0.5f) * progress
+                        val relY = (rawOffset.y - height * 0.5f) * progress
+                        translationX = maxOffset * tanh(initialDerivative * relX / maxOffset)
+                        translationY = maxOffset * tanh(initialDerivative * relY / maxOffset)
 
-                    val maxDragScale = 4f.dp.toPx() / height
-                    val offsetAngle = atan2(relY, relX)
-                    val maxDim = size.maxDimension.coerceAtLeast(1f)
-                    scaleX =
-                        scale +
-                            maxDragScale * abs(cos(offsetAngle) * relX / maxDim) *
-                            (width / height).fastCoerceAtMost(1f)
-                    scaleY =
-                        scale +
-                            maxDragScale * abs(sin(offsetAngle) * relY / maxDim) *
-                            (height / width).fastCoerceAtMost(1f)
+                        val maxDragScale = 3f.dp.toPx() / height
+                        val offsetAngle = atan2(relY, relX)
+                        val maxDim = size.maxDimension.coerceAtLeast(1f)
+                        scaleX =
+                            scale +
+                                maxDragScale * abs(cos(offsetAngle) * relX / maxDim) *
+                                (width / height).fastCoerceAtMost(1f)
+                        scaleY =
+                            scale +
+                                maxDragScale * abs(sin(offsetAngle) * relY / maxDim) *
+                                (height / width).fastCoerceAtMost(1f)
+                    }
+                } else {
+                    null
+                },
+                onDrawSurface = {
+                    drawRect(baseGlassVeil)
+                    if (effectiveTint.isSpecified) {
+                        drawRect(effectiveTint.copy(alpha = tintFillAlpha))
+                    }
                 }
-            } else {
-                null
-            },
-            onDrawSurface = {
-                if (effectiveTint.isSpecified) {
-                    drawRect(effectiveTint, blendMode = BlendMode.Hue)
-                    drawRect(effectiveTint.copy(alpha = if (isDark) 0.34f else 0.24f))
-                }
-                drawRect(defaultSurfaceColor)
-            }
-        )
+            )
+            .border(width = 1.dp, color = borderColor, shape = shape)
     } else {
         Modifier
             .clip(shape)
-            .background(defaultSurfaceColor)
+            .background(baseGlassVeil)
+            .then(
+                if (effectiveTint.isSpecified) {
+                    Modifier.background(effectiveTint.copy(alpha = tintFillAlpha))
+                } else {
+                    Modifier
+                }
+            )
+            .border(width = 1.dp, color = borderColor, shape = shape)
     }
 
     Row(

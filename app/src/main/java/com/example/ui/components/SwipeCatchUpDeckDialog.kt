@@ -485,7 +485,6 @@ fun SwipeCatchUpDeckDialog(
                         Icon(
                             Icons.Rounded.LocalHospital,
                             contentDescription = null,
-                            tint = StatusOrange,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.size(5.dp))
@@ -505,7 +504,6 @@ fun SwipeCatchUpDeckDialog(
                         Icon(
                             Icons.Rounded.EventAvailable,
                             contentDescription = null,
-                            tint = StatusBlue,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.size(5.dp))

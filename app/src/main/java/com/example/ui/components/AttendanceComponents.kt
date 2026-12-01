@@ -76,6 +76,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -1156,9 +1157,18 @@ fun DailyCheckInDialog(
                                             .weight(1f)
                                             .testTag("checkin_yes_button")
                                     ) {
-                                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = semantic.present)
+                                        Icon(
+                                            imageVector = Icons.Rounded.CheckCircle,
+                                            contentDescription = null,
+                                            tint = LocalContentColor.current
+                                        )
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Yes", style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            text = "Yes",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = LocalContentColor.current
+                                        )
                                     }
 
                                     LiquidGlassButton(
@@ -1173,9 +1183,18 @@ fun DailyCheckInDialog(
                                     ) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(Icons.Rounded.EventBusy, contentDescription = null, tint = semantic.absent)
+                                                Icon(
+                                                    imageVector = Icons.Rounded.EventBusy,
+                                                    contentDescription = null,
+                                                    tint = LocalContentColor.current
+                                                )
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                Text("No", style = MaterialTheme.typography.titleMedium)
+                                                Text(
+                                                    text = "No",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = LocalContentColor.current
+                                                )
                                             }
                                             if (absentImpact != null) {
                                                 Text(
@@ -1186,8 +1205,8 @@ fun DailyCheckInDialog(
                                                         absentImpact.projectedPercent
                                                     ),
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = semantic.absent,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = LocalContentColor.current,
                                                     maxLines = 1,
                                                     modifier = Modifier.testTag("checkin_no_btn_impact_badge")
                                                 )
@@ -1223,7 +1242,6 @@ fun DailyCheckInDialog(
                                         Icon(
                                             imageVector = Icons.Rounded.DeleteOutline,
                                             contentDescription = null,
-                                            tint = semantic.absent,
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
@@ -1541,6 +1559,7 @@ fun DailyCheckInDialog(
                                                 text = "Save ${selectedNoStatus.shortLabel}",
                                                 style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.Bold,
+                                                color = LocalContentColor.current,
                                                 maxLines = 1
                                             )
                                             if (selectedImpact != null) {
@@ -1558,8 +1577,8 @@ fun DailyCheckInDialog(
                                                         shortBuffer
                                                     ),
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = confirmTint,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = LocalContentColor.current,
                                                     maxLines = 1,
                                                     modifier = Modifier.testTag("checkin_confirm_live_badge")
                                                 )

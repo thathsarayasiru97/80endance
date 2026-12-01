@@ -900,14 +900,53 @@ fun SettingsScreen(
                 }
             }
 
-            // Appearance: Theme Mode (incl. True Black OLED) & Accent Palette Picker
-            item {
+            // Customization: Appearance & Accent, Liquid Glass Studio, and Home Widget Studio
+            item(key = "settings_customization_card") {
                 val systemDark = isSystemInDarkTheme()
                 val previewDark = when (state.themeMode) {
                     AppThemeMode.SYSTEM -> systemDark
                     AppThemeMode.LIGHT -> false
                     AppThemeMode.DARK, AppThemeMode.OLED_BLACK -> true
                 }
+                val widgetStyleOptions = remember {
+                    WidgetThemeStyle.entries.map { style ->
+                        LiquidGlassSegmentOption(
+                            label = when (style) {
+                                WidgetThemeStyle.AUTO_SYNC -> "Auto"
+                                WidgetThemeStyle.FROSTED_LIGHT -> "Light"
+                                WidgetThemeStyle.SMOKED_DARK -> "Dark"
+                                WidgetThemeStyle.ACCENT_TINT -> "Accent"
+                            },
+                            testTag = "widget_style_${style.raw}"
+                        )
+                    }
+                }
+                val isPreviewLight = state.widgetThemeStyle == WidgetThemeStyle.FROSTED_LIGHT ||
+                    (state.widgetThemeStyle == WidgetThemeStyle.AUTO_SYNC && state.themeMode == AppThemeMode.LIGHT)
+                val (targetGradStart, targetGradEnd) = when (state.widgetThemeStyle) {
+                    WidgetThemeStyle.FROSTED_LIGHT -> Color(0xFFEEF4FF) to Color(0xFFE2ECFF)
+                    WidgetThemeStyle.SMOKED_DARK -> Color(0xFF0B1120) to Color(0xFF141C2E)
+                    WidgetThemeStyle.ACCENT_TINT -> Color(0xFF1D3B8A) to Color(0xFF3B288A)
+                    WidgetThemeStyle.AUTO_SYNC -> if (isPreviewLight) {
+                        Color(0xFFEEF4FF) to Color(0xFFE2ECFF)
+                    } else {
+                        Color(0xFF102347) to Color(0xFF162E5E)
+                    }
+                }
+                val animGradStart by animateColorAsState(targetGradStart, tween(280), label = "widget_prev_g1")
+                val animGradEnd by animateColorAsState(targetGradEnd, tween(280), label = "widget_prev_g2")
+                val previewGradient = listOf(animGradStart, animGradEnd)
+                val previewPrimaryText by animateColorAsState(
+                    targetValue = if (isPreviewLight) Color(0xFF0F172A) else Color.White,
+                    animationSpec = tween(240),
+                    label = "widget_prev_text"
+                )
+                val previewSubText by animateColorAsState(
+                    targetValue = if (isPreviewLight) Color(0xFF475569) else Color(0xFFBFD7FF),
+                    animationSpec = tween(240),
+                    label = "widget_prev_subtext"
+                )
+
                 Card(
                     shape = RoundedCornerShape(22.dp),
                     colors = CardDefaults.cardColors(
@@ -922,6 +961,7 @@ fun SettingsScreen(
                         modifier = Modifier.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
+                        // Top Customization Section Header
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -939,7 +979,7 @@ fun SettingsScreen(
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = Icons.Rounded.Palette,
-                                            contentDescription = "Appearance and theme",
+                                            contentDescription = "Customization",
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(20.dp)
                                         )
@@ -947,9 +987,13 @@ fun SettingsScreen(
                                 }
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Appearance & Accent", style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        text = "Choose light, dark, or true-black OLED + custom accent",
+                                        text = "Customization",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Appearance & accent, Liquid Glass studio, and home widget studio",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -962,6 +1006,24 @@ fun SettingsScreen(
                                     onUpdateAppearance(nextMode, state.accentPalette)
                                 },
                                 modifier = Modifier.testTag("settings_morphing_theme_toggle")
+                            )
+                        }
+
+                        // Subsection 1: Appearance & Accent
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Palette,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Appearance & Accent",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
                             )
                         }
 
@@ -1050,7 +1112,7 @@ fun SettingsScreen(
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                        // Liquid Glass 2.0 Personalization Studio
+                        // Subsection 2: Liquid Glass Studio
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1085,7 +1147,7 @@ fun SettingsScreen(
                                         preset,
                                         preset.defaultIntensity,
                                         state.ambientBackdropPreset,
-                                        state.ambientMotionEnabled,
+                                        false,
                                         state.frostedHeroCardsEnabled
                                     )
                                 }
@@ -1124,7 +1186,7 @@ fun SettingsScreen(
                                             state.glassMaterialPreset,
                                             nextVal.coerceIn(0f, 1f),
                                             state.ambientBackdropPreset,
-                                            state.ambientMotionEnabled,
+                                            false,
                                             state.frostedHeroCardsEnabled
                                         )
                                     },
@@ -1194,7 +1256,7 @@ fun SettingsScreen(
                                                     state.glassMaterialPreset,
                                                     state.glassIntensity,
                                                     preset,
-                                                    state.ambientMotionEnabled,
+                                                    false,
                                                     state.frostedHeroCardsEnabled
                                                 )
                                             }
@@ -1223,35 +1285,6 @@ fun SettingsScreen(
                             }
                         }
 
-                        // Breathing Ambient Motion Toggle
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text("Breathing Ambient Motion", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    text = "Subtle 120Hz light-mesh drift behind glass surfaces",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            LiquidToggle(
-                                selected = { state.ambientMotionEnabled },
-                                onSelect = { enabled ->
-                                    onUpdateLiquidGlassStyle(
-                                        state.glassMaterialPreset,
-                                        state.glassIntensity,
-                                        state.ambientBackdropPreset,
-                                        enabled,
-                                        state.frostedHeroCardsEnabled
-                                    )
-                                },
-                                modifier = Modifier.testTag("settings_ambient_motion_toggle")
-                            )
-                        }
-
                         // Frosted Glass Hero Cards Toggle
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1273,247 +1306,194 @@ fun SettingsScreen(
                                         state.glassMaterialPreset,
                                         state.glassIntensity,
                                         state.ambientBackdropPreset,
-                                        state.ambientMotionEnabled,
+                                        false,
                                         enabled
                                     )
                                 },
                                 modifier = Modifier.testTag("settings_frosted_hero_cards_toggle")
                             )
                         }
-                    }
-                }
-            }
 
-            // Home Screen Widget Studio (Liquid Glass Widget Theme Sync + 1-Tap Pin)
-            item(key = "settings_widget_studio_card") {
-                val semantic = LocalAttendanceColors.current
-                val widgetStyleOptions = remember {
-                    WidgetThemeStyle.entries.map { style ->
-                        LiquidGlassSegmentOption(
-                            label = when (style) {
-                                WidgetThemeStyle.AUTO_SYNC -> "Auto"
-                                WidgetThemeStyle.FROSTED_LIGHT -> "Light"
-                                WidgetThemeStyle.SMOKED_DARK -> "Dark"
-                                WidgetThemeStyle.ACCENT_TINT -> "Accent"
-                            },
-                            testTag = "widget_style_${style.raw}"
-                        )
-                    }
-                }
-                val isPreviewLight = state.widgetThemeStyle == WidgetThemeStyle.FROSTED_LIGHT ||
-                    (state.widgetThemeStyle == WidgetThemeStyle.AUTO_SYNC && state.themeMode == AppThemeMode.LIGHT)
-                val (targetGradStart, targetGradEnd) = when (state.widgetThemeStyle) {
-                    WidgetThemeStyle.FROSTED_LIGHT -> Color(0xFFEEF4FF) to Color(0xFFE2ECFF)
-                    WidgetThemeStyle.SMOKED_DARK -> Color(0xFF0B1120) to Color(0xFF141C2E)
-                    WidgetThemeStyle.ACCENT_TINT -> Color(0xFF1D3B8A) to Color(0xFF3B288A)
-                    WidgetThemeStyle.AUTO_SYNC -> if (isPreviewLight) {
-                        Color(0xFFEEF4FF) to Color(0xFFE2ECFF)
-                    } else {
-                        Color(0xFF102347) to Color(0xFF162E5E)
-                    }
-                }
-                val animGradStart by animateColorAsState(targetGradStart, tween(280), label = "widget_prev_g1")
-                val animGradEnd by animateColorAsState(targetGradEnd, tween(280), label = "widget_prev_g2")
-                val previewGradient = listOf(animGradStart, animGradEnd)
-                val previewPrimaryText by animateColorAsState(
-                    targetValue = if (isPreviewLight) Color(0xFF0F172A) else Color.White,
-                    animationSpec = tween(240),
-                    label = "widget_prev_text"
-                )
-                val previewSubText by animateColorAsState(
-                    targetValue = if (isPreviewLight) Color(0xFF475569) else Color(0xFFBFD7FF),
-                    animationSpec = tween(240),
-                    label = "widget_prev_subtext"
-                )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_widget_studio_card")
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.size(38.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Widgets,
-                                        contentDescription = "Home Widget Studio",
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Home Widget Studio", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    text = "1-tap Present / Absent / Medical, 15s Undo & Evening Poll right on your home screen",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        // Live miniature Smart Widget preview
-                        Box(
+                        // Subsection 3: Home Widget Studio
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(Brush.linearGradient(previewGradient))
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isPreviewLight) Color.White else Color.White.copy(alpha = 0.28f),
-                                    shape = RoundedCornerShape(20.dp)
-                                )
-                                .padding(14.dp)
+                                .testTag("settings_widget_studio_card")
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Widgets,
+                                    contentDescription = "Home Widget Studio",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "80endance • ${state.activeTerm.name}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = previewPrimaryText.copy(alpha = 0.85f)
+                                        text = "Home Widget Studio",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "${state.currentStreak}d streak",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = previewPrimaryText
+                                        text = "1-tap Present / Absent / Medical, 15s Undo & Evening Poll right on your home screen",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Text(
-                                        text = String.format(Locale.US, "%.1f%%", state.currentTermStats.percentage),
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = if (state.currentTermStats.eligible) {
-                                            if (isPreviewLight) Color(0xFF0F766E) else Color(0xFF34D399)
-                                        } else {
-                                            if (isPreviewLight) Color(0xFFDC2626) else Color(0xFFFB7185)
-                                        }
+                            }
+
+                            // Live miniature Smart Widget preview
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(Brush.linearGradient(previewGradient))
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (isPreviewLight) Color.White else Color.White.copy(alpha = 0.28f),
+                                        shape = RoundedCornerShape(20.dp)
                                     )
-                                    Column {
+                                    .padding(14.dp)
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         Text(
-                                            text = if (state.currentTermStats.eligible) "Eligible (>= ${state.currentTermStats.thresholdPercent}%)" else "Below ${state.currentTermStats.thresholdPercent}%",
-                                            style = MaterialTheme.typography.labelMedium,
+                                            text = "80endance • ${state.activeTerm.name}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = previewPrimaryText.copy(alpha = 0.85f)
+                                        )
+                                        Text(
+                                            text = "${state.currentStreak}d streak",
+                                            style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = previewPrimaryText
                                         )
-                                        Text(
-                                            text = "1-tap check-in • Evening Poll ready",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = previewSubText
-                                        )
                                     }
-                                }
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Surface(
-                                        color = Color(0xFF15803D),
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier.weight(1.1f)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Text(
-                                            text = "Present ✓",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White,
-                                            modifier = Modifier.padding(vertical = 6.dp).fillMaxWidth(),
-                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                            text = String.format(Locale.US, "%.1f%%", state.currentTermStats.percentage),
+                                            style = MaterialTheme.typography.headlineSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (state.currentTermStats.eligible) {
+                                                if (isPreviewLight) Color(0xFF0F766E) else Color(0xFF34D399)
+                                            } else {
+                                                if (isPreviewLight) Color(0xFFDC2626) else Color(0xFFFB7185)
+                                            }
                                         )
+                                        Column {
+                                            Text(
+                                                text = if (state.currentTermStats.eligible) "Eligible (>= ${state.currentTermStats.thresholdPercent}%)" else "Below ${state.currentTermStats.thresholdPercent}%",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = previewPrimaryText
+                                            )
+                                            Text(
+                                                text = "1-tap check-in • Evening Poll ready",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = previewSubText
+                                            )
+                                        }
                                     }
-                                    Surface(
-                                        color = Color.White.copy(alpha = if (isPreviewLight) 0.55f else 0.16f),
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier.weight(1f)
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Text(
-                                            text = "Absent ✕",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = previewPrimaryText,
-                                            modifier = Modifier.padding(vertical = 6.dp).fillMaxWidth(),
-                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                        )
-                                    }
-                                    Surface(
-                                        color = Color(0xFFD97706),
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier.weight(0.95f)
-                                    ) {
-                                        Text(
-                                            text = "Medical",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White,
-                                            modifier = Modifier.padding(vertical = 6.dp).fillMaxWidth(),
-                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                        )
+                                        Surface(
+                                            color = Color(0xFF15803D),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.weight(1.1f)
+                                        ) {
+                                            Text(
+                                                text = "Present ✓",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                modifier = Modifier.padding(vertical = 6.dp).fillMaxWidth(),
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                            )
+                                        }
+                                        Surface(
+                                            color = Color.White.copy(alpha = if (isPreviewLight) 0.55f else 0.16f),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(
+                                                text = "Absent ✕",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = previewPrimaryText,
+                                                modifier = Modifier.padding(vertical = 6.dp).fillMaxWidth(),
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                            )
+                                        }
+                                        Surface(
+                                            color = Color(0xFFD97706),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.weight(0.95f)
+                                        ) {
+                                            Text(
+                                                text = "Medical",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                modifier = Modifier.padding(vertical = 6.dp).fillMaxWidth(),
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
 
-                        SlidableLiquidGlassSegmentedBar(
-                            options = widgetStyleOptions,
-                            selectedIndex = WidgetThemeStyle.entries.indexOf(state.widgetThemeStyle).coerceAtLeast(0),
-                            onOptionSelected = { idx ->
-                                WidgetThemeStyle.entries.getOrNull(idx)?.let(onUpdateWidgetThemeStyle)
-                            },
-                            barHeight = 42.dp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_widget_style_bar")
-                        )
+                            SlidableLiquidGlassSegmentedBar(
+                                options = widgetStyleOptions,
+                                selectedIndex = WidgetThemeStyle.entries.indexOf(state.widgetThemeStyle).coerceAtLeast(0),
+                                onOptionSelected = { idx ->
+                                    WidgetThemeStyle.entries.getOrNull(idx)?.let(onUpdateWidgetThemeStyle)
+                                },
+                                barHeight = 42.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_widget_style_bar")
+                            )
 
-                        LiquidGlassButton(
-                            onClick = {
-                                val manager = AppWidgetManager.getInstance(context)
-                                val provider = ComponentName(context, AttendanceWidgetProvider::class.java)
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.isRequestPinAppWidgetSupported) {
-                                    manager.requestPinAppWidget(provider, null, null)
-                                } else {
-                                    Toast.makeText(
-                                        context,
-                                        "Long-press your home screen and add the 80endance widget.",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                }
-                            },
-                            tint = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.primary,
-                            minHeight = 48.dp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_pin_smart_widget_button")
-                        ) {
-                            Icon(Icons.Rounded.Widgets, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Pin Smart Widget to Home Screen")
+                            LiquidGlassButton(
+                                onClick = {
+                                    val manager = AppWidgetManager.getInstance(context)
+                                    val provider = ComponentName(context, AttendanceWidgetProvider::class.java)
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.isRequestPinAppWidgetSupported) {
+                                        manager.requestPinAppWidget(provider, null, null)
+                                    } else {
+                                        Toast.makeText(
+                                            context,
+                                            "Long-press your home screen and add the 80endance widget.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                },
+                                tint = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.primary,
+                                minHeight = 48.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_pin_smart_widget_button")
+                            ) {
+                                Icon(Icons.Rounded.Widgets, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Pin Smart Widget to Home Screen")
+                            }
                         }
                     }
                 }

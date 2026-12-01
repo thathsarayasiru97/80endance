@@ -140,7 +140,7 @@ data class StudentAppState(
     val glassMaterialPreset: GlassMaterialPreset = GlassMaterialPreset.BALANCED,
     val glassIntensity: Float = GlassMaterialPreset.BALANCED.defaultIntensity,
     val ambientBackdropPreset: AmbientBackdropPreset = AmbientBackdropPreset.INDIGO_AURORA,
-    val ambientMotionEnabled: Boolean = true,
+    val ambientMotionEnabled: Boolean = false,
     val frostedHeroCardsEnabled: Boolean = false,
     val widgetThemeStyle: WidgetThemeStyle = WidgetThemeStyle.AUTO_SYNC,
     val streakArenaOptIn: Boolean = false,
