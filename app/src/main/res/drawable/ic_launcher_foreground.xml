@@ -1,9 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 82dp outer square places the 80% ring (~65.6dp) right inside the 66dp adaptive safe zone, eliminating zoomed-out framing on Samsung One UI and Pixel launchers -->
+    <!--
+      Full-size 92dp adaptive foreground framing:
+      Since the 80% attendance ring occupies 80% of the source asset (820 / 1024 px),
+      sizing the layer to 92dp makes the ring outer diameter 73.6dp, eliminating the
+      zoomed-out look on Samsung One UI squircle icons while keeping a clean margin.
+    -->
     <item
-        android:width="82dp"
-        android:height="82dp"
+        android:width="92dp"
+        android:height="92dp"
         android:drawable="@drawable/app_icon_80endance_1795204949999"
+        android:gravity="center" />
+    <!-- Subtle December Santa hat detail perched on top of the '8' -->
+    <item
+        android:width="108dp"
+        android:height="108dp"
+        android:drawable="@drawable/ic_launcher_santa_hat"
         android:gravity="center" />
 </layer-list>
