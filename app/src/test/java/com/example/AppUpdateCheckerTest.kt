@@ -189,4 +189,52 @@ class AppUpdateCheckerTest {
         assertTrue(current.whatsNew.size <= 6)
         assertFalse(current.headline.contains("Structured Subjects"))
     }
+
+    @Test
+    fun appUpdater_extractsApkBrowserDownloadUrlAndCleansUpOldCacheApk() = kotlinx.coroutines.test.runTest {
+        val jsonWithAssets = """
+            {
+              "tag_name": "v1.9.0",
+              "name": "80endance v1.9.0",
+              "body": "- Self-updating APK engine\n- Real-time download progress",
+              "html_url": "https://github.com/thathsarayasiru97/80endance/releases/tag/v1.9.0",
+              "draft": false,
+              "prerelease": false,
+              "assets": [
+                {
+                  "name": "80endance-v1.9.0-release.apk",
+                  "browser_download_url": "https://github.com/thathsarayasiru97/80endance/releases/download/v1.9.0/80endance-v1.9.0-release.apk",
+                  "content_type": "application/vnd.android.package-archive",
+                  "size": 15728640
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val result = AppUpdateChecker.parseReleaseJson(jsonWithAssets, currentVersion = "1.7")
+        assertTrue(result is UpdateCheckResult.UpdateAvailable)
+        val info = (result as UpdateCheckResult.UpdateAvailable).info
+        assertEquals("https://github.com/thathsarayasiru97/80endance/releases/download/v1.9.0/80endance-v1.9.0-release.apk", info.directApkUrl)
+        assertEquals("80endance-v1.9.0-release.apk", info.directApkName)
+        assertEquals(15728640L, info.directApkSizeBytes)
+
+        assertTrue(com.example.system.AppUpdater.isNewerSemanticVersion("v1.9.0", "1.7"))
+        assertFalse(com.example.system.AppUpdater.isNewerSemanticVersion("v1.7.0", "1.7"))
+        assertEquals(
+            "7.5 MB / 15.0 MB",
+            com.example.system.AppUpdater.formatMegabytesProgress(7_864_320L, 15_728_640L)
+        )
+
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val cachedApk = com.example.system.AppUpdater.getCachedApkFile(context)
+        val metaFile = java.io.File(context.cacheDir, "update.apk.version")
+        cachedApk.writeBytes(ByteArray(64) { 1 })
+        metaFile.writeText("v1.7")
+        assertTrue(cachedApk.exists())
+
+        // Installed version 1.7 matches cached v1.7 -> should delete update.apk on startup
+        com.example.system.AppUpdater.cleanupOldCachedApkOnStartup(context, installedVersion = "1.7")
+        assertFalse(cachedApk.exists())
+    }
 }
+

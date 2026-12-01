@@ -97,9 +97,11 @@ import androidx.compose.material3.SnackbarResult
 import com.example.data.AttendanceCalculator
 import com.example.data.AttendanceStatus
 import com.example.data.ReleaseNotesCatalog
+import com.example.system.ApkDownloadState
 import com.example.system.AppShortcutsHelper
 import com.example.system.AppUpdateChecker
 import com.example.system.AppUpdateInfo
+import com.example.system.AppUpdater
 import com.example.system.AttendanceWidgetStore
 import com.example.system.BackgroundNotificationService
 import com.example.system.ReminderScheduler
@@ -278,16 +280,44 @@ private fun AppRoot(
         }
     }
 
+    val apkDownloadState by AppUpdater.downloadState.collectAsStateWithLifecycle()
+    val apkDownloadProgress by AppUpdater.downloadProgress.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Clean up any old update.apk in cacheDir on app startup if current version matches or exceeds it
+    LaunchedEffect(Unit) {
+        AppUpdater.cleanupOldCachedApkOnStartup(context)
+    }
+
+    // If user returned from Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES after granting permission, auto-trigger install
+    DisposableEffect(lifecycleOwner, apkDownloadState) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val state = apkDownloadState
+                if (state is ApkDownloadState.RequiresInstallPermission &&
+                    AppUpdater.canRequestPackageInstalls(context)
+                ) {
+                    AppUpdater.installApk(context, state.apkFile)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     // Automatically check GitHub Releases once internet is available after the app opens
     LaunchedEffect(isOnline) {
         if (isOnline && !hasAutoCheckedUpdate) {
             isCheckingUpdates = true
             try {
-                val result = AppUpdateChecker.checkForUpdate(context)
+                val result = AppUpdater.checkForUpdate(context)
                 updateStatusSummary = buildUpdateSummary(result)
                 when (result) {
                     is UpdateCheckResult.UpdateAvailable -> {
                         hasAutoCheckedUpdate = true
+                        AppUpdater.resetDownloadState()
                         pendingUpdateInfo = result.info
                     }
                     is UpdateCheckResult.UpToDate,
@@ -308,11 +338,12 @@ private fun AppRoot(
             appScope.launch {
                 isCheckingUpdates = true
                 try {
-                    val result = AppUpdateChecker.checkForUpdate(context)
+                    val result = AppUpdater.checkForUpdate(context)
                     updateStatusSummary = buildUpdateSummary(result)
                     when (result) {
                         is UpdateCheckResult.UpdateAvailable -> {
                             hasAutoCheckedUpdate = true
+                            AppUpdater.resetDownloadState()
                             pendingUpdateInfo = result.info
                         }
                         is UpdateCheckResult.UpToDate -> {
@@ -386,22 +417,44 @@ private fun AppRoot(
         UpdateAvailableDialog(
             updateInfo = info,
             resolvedTarget = resolvedTarget,
+            downloadState = apkDownloadState,
+            downloadProgress = apkDownloadProgress,
             onUpdateNow = {
-                val opened = AppUpdateChecker.openSafeHttpsUrl(context, resolvedTarget.url) ||
-                    AppUpdateChecker.openLatestRelease(context, resolvedTarget.fallbackReleaseUrl)
-                if (!opened) {
-                    updateFeedbackMessage = context.getString(R.string.update_browser_error)
+                if (resolvedTarget.isDirectApk) {
+                    appScope.launch {
+                        AppUpdater.downloadAndInstallApk(
+                            context = context,
+                            apkUrl = resolvedTarget.url,
+                            targetVersion = info.latestVersion,
+                            expectedSizeBytes = resolvedTarget.fileSizeBytes
+                        )
+                    }
+                } else {
+                    val opened = AppUpdateChecker.openSafeHttpsUrl(context, resolvedTarget.url) ||
+                        AppUpdateChecker.openLatestRelease(context, resolvedTarget.fallbackReleaseUrl)
+                    if (!opened) {
+                        updateFeedbackMessage = context.getString(R.string.update_browser_error)
+                    }
+                    pendingUpdateInfo = null
                 }
-                pendingUpdateInfo = null
+            },
+            onInstallDownloadedApk = {
+                AppUpdater.installApk(context)
             },
             onViewReleasePage = {
                 val opened = AppUpdateChecker.openLatestRelease(context, info.releaseUrl)
                 if (!opened) {
                     updateFeedbackMessage = context.getString(R.string.update_browser_error)
                 }
+                AppUpdater.resetDownloadState()
                 pendingUpdateInfo = null
             },
-            onDismiss = { pendingUpdateInfo = null }
+            onDismiss = {
+                if (apkDownloadState !is ApkDownloadState.Downloading) {
+                    AppUpdater.resetDownloadState()
+                    pendingUpdateInfo = null
+                }
+            }
         )
     }
 }

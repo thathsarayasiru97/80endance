@@ -67,17 +67,24 @@ data class UpdateCheckStatusSummary(
 
 object AppUpdateChecker {
     private const val TAG = "AppUpdateChecker"
-    const val GITHUB_RELEASES_REPO_PREFIX = "https://github.com/thathsarayasiru97/80endence"
+    const val GITHUB_RELEASES_REPO_PREFIX = "https://github.com/thathsarayasiru97/80endance"
+    const val GITHUB_RELEASES_LEGACY_REPO_PREFIX = "https://github.com/thathsarayasiru97/80endence"
     const val GITHUB_LATEST_RELEASE_API =
+        "https://api.github.com/repos/thathsarayasiru97/80endance/releases/latest"
+    const val GITHUB_LEGACY_LATEST_RELEASE_API =
         "https://api.github.com/repos/thathsarayasiru97/80endence/releases/latest"
     const val GITHUB_RELEASE_BY_TAG_API_PREFIX =
+        "https://api.github.com/repos/thathsarayasiru97/80endance/releases/tags/"
+    const val GITHUB_LEGACY_RELEASE_BY_TAG_API_PREFIX =
         "https://api.github.com/repos/thathsarayasiru97/80endence/releases/tags/"
     const val GITHUB_RELEASES_LIST_API =
+        "https://api.github.com/repos/thathsarayasiru97/80endance/releases?per_page=10"
+    const val GITHUB_LEGACY_RELEASES_LIST_API =
         "https://api.github.com/repos/thathsarayasiru97/80endence/releases?per_page=10"
     const val GITHUB_LATEST_RELEASE_WEB =
-        "https://github.com/thathsarayasiru97/80endence/releases/latest"
+        "https://github.com/thathsarayasiru97/80endance/releases/latest"
     const val GITHUB_RELEASES_WEB =
-        "https://github.com/thathsarayasiru97/80endence/releases"
+        "https://github.com/thathsarayasiru97/80endance/releases"
 
     private const val CONNECT_TIMEOUT_MS = 8_000
     private const val READ_TIMEOUT_MS = 8_000
@@ -162,7 +169,13 @@ object AppUpdateChecker {
         }
 
         try {
-            val latestResponse = fetchJson(GITHUB_LATEST_RELEASE_API, currentVersion)
+            val primaryLatest = fetchJson(GITHUB_LATEST_RELEASE_API, currentVersion)
+            val latestResponse = if (primaryLatest.first == HttpURLConnection.HTTP_NOT_FOUND) {
+                val legacyLatest = fetchJson(GITHUB_LEGACY_LATEST_RELEASE_API, currentVersion)
+                if (legacyLatest.first == HttpURLConnection.HTTP_OK) legacyLatest else primaryLatest
+            } else {
+                primaryLatest
+            }
             when (latestResponse.first) {
                 HttpURLConnection.HTTP_OK -> {
                     val body = latestResponse.second.orEmpty()
@@ -174,7 +187,12 @@ object AppUpdateChecker {
                     // GitHub returns 404 on /releases/latest when only pre-releases exist OR no releases exist yet.
                     // Fall back to /releases?per_page=10 so we can distinguish and still detect pre-releases!
                     Log.d(TAG, "GitHub /releases/latest returned 404; checking /releases list fallback")
-                    val listResponse = fetchJson(GITHUB_RELEASES_LIST_API, currentVersion)
+                    val primaryList = fetchJson(GITHUB_RELEASES_LIST_API, currentVersion)
+                    val listResponse = if (primaryList.first == HttpURLConnection.HTTP_NOT_FOUND) {
+                        fetchJson(GITHUB_LEGACY_RELEASES_LIST_API, currentVersion)
+                    } else {
+                        primaryList
+                    }
                     when (listResponse.first) {
                         HttpURLConnection.HTTP_OK -> {
                             parseReleasesArrayJson(listResponse.second.orEmpty(), currentVersion)
@@ -231,15 +249,17 @@ object AppUpdateChecker {
 
         for (tag in candidateTags) {
             val encodedTag = Uri.encode(tag)
-            val result = runCatching {
-                val (code, body) = fetchJson("$GITHUB_RELEASE_BY_TAG_API_PREFIX$encodedTag", clean)
-                if (code == HttpURLConnection.HTTP_OK && !body.isNullOrBlank()) {
-                    JSONObject(body).optString("body", "").trim().takeIf { it.isNotEmpty() }
-                } else {
-                    null
-                }
-            }.getOrNull()
-            if (result != null) return@withContext result
+            for (prefix in listOf(GITHUB_RELEASE_BY_TAG_API_PREFIX, GITHUB_LEGACY_RELEASE_BY_TAG_API_PREFIX)) {
+                val result = runCatching {
+                    val (code, body) = fetchJson("$prefix$encodedTag", clean)
+                    if (code == HttpURLConnection.HTTP_OK && !body.isNullOrBlank()) {
+                        JSONObject(body).optString("body", "").trim().takeIf { it.isNotEmpty() }
+                    } else {
+                        null
+                    }
+                }.getOrNull()
+                if (result != null) return@withContext result
+            }
         }
         null
     }
@@ -318,7 +338,10 @@ object AppUpdateChecker {
         }
 
         val rawHtmlUrl = json.optString("html_url", "").trim()
-        val safeUrl = if (rawHtmlUrl.startsWith(GITHUB_RELEASES_REPO_PREFIX)) {
+        val safeUrl = if (
+            rawHtmlUrl.startsWith(GITHUB_RELEASES_REPO_PREFIX) ||
+            rawHtmlUrl.startsWith(GITHUB_RELEASES_LEGACY_REPO_PREFIX)
+        ) {
             rawHtmlUrl
         } else {
             GITHUB_LATEST_RELEASE_WEB
@@ -495,7 +518,10 @@ object AppUpdateChecker {
         context: Context,
         releaseUrl: String = GITHUB_LATEST_RELEASE_WEB
     ): Boolean {
-        val targetUrl = if (releaseUrl.startsWith(GITHUB_RELEASES_REPO_PREFIX)) {
+        val targetUrl = if (
+            releaseUrl.startsWith(GITHUB_RELEASES_REPO_PREFIX) ||
+            releaseUrl.startsWith(GITHUB_RELEASES_LEGACY_REPO_PREFIX)
+        ) {
             releaseUrl
         } else {
             GITHUB_RELEASES_WEB
