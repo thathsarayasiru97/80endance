@@ -67,9 +67,11 @@ import com.example.ui.components.LiquidGlassSegmentOption
 import com.example.ui.components.RollingCounterText
 import com.example.ui.components.SlidableLiquidGlassSegmentedBar
 import com.example.ui.components.StaggeredReveal
+import com.example.ui.components.bouncyClickable
 import com.example.ui.theme.LocalAttendanceColors
 import com.example.viewmodel.StudentAppState
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -160,14 +162,21 @@ fun ReportsScreen(
             2 -> uniqueRecords.filter { it.dateKey.startsWith(currentMonthPrefix) }
             else -> uniqueRecords
         }
+        val countExcused = profile?.countExcusedAsPresent ?: true
         val map = mutableMapOf<String, Pair<Int, Int>>() // subject -> (present, missed)
         scoped.forEach { rec ->
             rec.subjectTags.forEach { sub ->
                 val cur = map[sub] ?: (0 to 0)
                 when (rec.statusEnum) {
-                    AttendanceStatus.PRESENT,
+                    AttendanceStatus.PRESENT -> map[sub] = (cur.first + 1) to cur.second
                     AttendanceStatus.SCHOOL_EVENT,
-                    AttendanceStatus.MEDICAL -> map[sub] = (cur.first + 1) to cur.second
+                    AttendanceStatus.MEDICAL -> {
+                        if (countExcused) {
+                            map[sub] = (cur.first + 1) to cur.second
+                        } else {
+                            map[sub] = cur.first to (cur.second + 1)
+                        }
+                    }
                     AttendanceStatus.ABSENT -> map[sub] = cur.first to (cur.second + 1)
                     AttendanceStatus.HOLIDAY -> Unit
                 }
@@ -478,7 +487,8 @@ fun ReportsScreen(
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clickable { showMonthlyWrapped = true }
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .bouncyClickable(pressedScale = 0.95f) { showMonthlyWrapped = true }
                                     .testTag("reports_open_wrapped_btn")
                             ) {
                                 Column(
@@ -509,7 +519,8 @@ fun ReportsScreen(
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clickable { showParentSummary = true }
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .bouncyClickable(pressedScale = 0.95f) { showParentSummary = true }
                                     .testTag("reports_open_parent_card_btn")
                             ) {
                                 Column(
@@ -552,23 +563,57 @@ fun ReportsScreen(
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
                                 text = "Tagged A/L Subjects",
                                 style = MaterialTheme.typography.titleMedium
                             )
                             subjectCounts.forEach { (subject, counts) ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(subject, style = MaterialTheme.typography.bodyMedium)
-                                    Text(
-                                        text = "${counts.first} attended • ${counts.second} missed",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                val totalSessions = (counts.first + counts.second).coerceAtLeast(1)
+                                val subjectPct = (counts.first.toFloat() / totalSessions.toFloat()).coerceIn(0f, 1f)
+                                val animatedSubjectPct by animateFloatAsState(
+                                    targetValue = subjectPct,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessLow
+                                    ),
+                                    label = "subject_bar_$subject"
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = subject,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            text = "${counts.first} attended • ${counts.second} missed (${(subjectPct * 100f).roundToInt()}%)",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(animatedSubjectPct)
+                                                .height(6.dp)
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(
+                                                    if (subjectPct >= 0.8f) semantic.present else semantic.absent
+                                                )
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -694,8 +739,9 @@ private fun StatTile(
                     color = fg
                 )
                 if (shareFraction != null && value > 0) {
-                    Text(
-                        text = "${(shareFraction * 100f).toInt()}%",
+                    RollingCounterText(
+                        count = (shareFraction * 100f).roundToInt(),
+                        suffix = "%",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = fg.copy(alpha = 0.72f)

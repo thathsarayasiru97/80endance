@@ -989,12 +989,18 @@ private fun MonthlyAttendanceBarChart(
         // Floating scrub inspector pill (interactive drag or tap on any bar)
         AnimatedContent(
             targetState = focusedPoint,
+            contentKey = { it != null },
             transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
             label = "monthly_chart_scrub_tooltip"
-        ) { activePt ->
+        ) { snapshotPt ->
+            val activePt = focusedPoint ?: snapshotPt
             if (activePt != null) {
                 val activeOk = activePt.percentage >= thresholdPercent
-                val pillAccent = if (activeOk) presentColor else absentColor
+                val pillAccent by animateColorAsState(
+                    targetValue = if (activeOk) presentColor else absentColor,
+                    animationSpec = tween(180),
+                    label = "scrub_pill_accent"
+                )
                 Surface(
                     color = pillAccent.copy(alpha = 0.14f),
                     shape = RoundedCornerShape(14.dp),

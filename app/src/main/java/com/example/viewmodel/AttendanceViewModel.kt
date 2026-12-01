@@ -1328,7 +1328,14 @@ class AttendanceViewModel(
         subjectTags: List<String>,
         note: String?
     ) {
-        if (_manualCheckInIsPreview.value && (DateUtils.isWeekend(dateKey) || dateKey > DateUtils.todayKey())) {
+        val nonSchoolEv = uiState.value.calendarEvents.firstOrNull { it.dateKey == dateKey && it.nonSchoolDay }
+        val isNonLoggableDate = DateUtils.isWeekend(dateKey) ||
+            dateKey > DateUtils.todayKey() ||
+            uiState.value.isBeforeSchoolStart(dateKey) ||
+            uiState.value.isDateLocked(dateKey) ||
+            nonSchoolEv != null
+
+        if (_manualCheckInIsPreview.value && isNonLoggableDate) {
             _manualCheckInDate.value = null
             _manualCheckInIsPreview.value = false
             _snackbarMessage.value = "Check-in popup preview works! (Weekend / non-school day wasn't logged)"
@@ -1350,8 +1357,7 @@ class AttendanceViewModel(
             _snackbarMessage.value = "Cannot edit days inside a locked attendance period"
             return
         }
-        val nonSchoolEv = uiState.value.calendarEvents.firstOrNull { it.dateKey == dateKey && it.nonSchoolDay }
-        if (nonSchoolEv != null && status != AttendanceStatus.HOLIDAY) {
+        if (nonSchoolEv != null) {
             _snackbarMessage.value = "${nonSchoolEv.title} is a non-school day"
             return
         }

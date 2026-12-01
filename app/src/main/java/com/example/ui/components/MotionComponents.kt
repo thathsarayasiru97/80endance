@@ -218,6 +218,9 @@ fun StaggeredReveal(
         modifier = modifier.graphicsLayer {
             alpha = progress
             translationY = (1f - progress) * 14f
+            val s = 0.97f + (progress * 0.03f)
+            scaleX = s
+            scaleY = s
         }
     ) {
         content()

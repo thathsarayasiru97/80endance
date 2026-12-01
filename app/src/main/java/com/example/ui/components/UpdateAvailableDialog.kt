@@ -294,20 +294,23 @@ fun UpdateAvailableDialog(
                     // Action / Progress area: transforms into a linear progress bar with % and MB downloaded
                     AnimatedContent(
                         targetState = downloadState,
+                        contentKey = { it::class },
                         transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
                         label = "update_action_progress_area"
                     ) { state ->
                         when (state) {
                             is ApkDownloadState.Downloading -> {
+                                val liveDownloading = (downloadState as? ApkDownloadState.Downloading) ?: state
+                                val rawProgress = liveDownloading.progress.coerceIn(0f, 1f)
                                 val animatedProgress by animateFloatAsState(
-                                    targetValue = state.progress.coerceIn(0f, 1f),
-                                    animationSpec = tween(180),
+                                    targetValue = rawProgress,
+                                    animationSpec = tween(durationMillis = 90),
                                     label = "apk_download_progress_anim"
                                 )
-                                val pctInt = (state.progress.coerceIn(0f, 1f) * 100f).toInt()
+                                val pctInt = (rawProgress * 100f).toInt()
                                 val mbLabel = AppUpdater.formatMegabytesProgress(
-                                    downloadedBytes = state.downloadedBytes,
-                                    totalBytes = state.totalBytes
+                                    downloadedBytes = liveDownloading.downloadedBytes,
+                                    totalBytes = liveDownloading.totalBytes
                                 )
 
                                 Surface(
@@ -330,14 +333,18 @@ fun UpdateAvailableDialog(
                                         ) {
                                             Text(
                                                 text = "Downloading update… $pctInt%",
-                                                style = MaterialTheme.typography.labelLarge,
+                                                style = MaterialTheme.typography.labelLarge.copy(
+                                                    fontFeatureSettings = "tnum"
+                                                ),
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                                 modifier = Modifier.testTag("update_download_percentage_text")
                                             )
                                             Text(
                                                 text = mbLabel,
-                                                style = MaterialTheme.typography.labelMedium,
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontFeatureSettings = "tnum"
+                                                ),
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                                                 modifier = Modifier.testTag("update_download_mb_text")
                                             )

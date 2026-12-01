@@ -1,10 +1,9 @@
-### What's New
-- **Class Pulse & Streak Arena:** Next-Day Poll v2 with 1-tap anonymous reason chips, Class vs. School turnout split, Weekly Squad Goal tracker, Grade Podium, and an opt-in Class Streak Arena with 1-tap 🔥 Cheer.
-- **Smart Home Widgets 2.0 & Widget Studio:** 1-tap Present, Absent, and Medical check-in with an instant 15-second Undo strip, automatic Evening Poll Mode right on your home screen, Liquid Glass widget themes, and 1-tap widget pinning in Settings.
-- **Liquid Glass 2.0 Personalization Studio:** Choose from Crystal, Balanced, or Frosted material presets, tune Glass Intensity live, pick 5 Ambient Light-Mesh backdrops with optional breathing motion, toggle Frosted Glass Hero Cards, and try new Sunset Amber & Ocean Teal palettes.
-- **120Hz Micro-Interactions & Odometer Counters:** Smooth rolling percentage counters, tactile spring press feedback, and celebratory cheer animations across the app.
-- **Faster 1-Tap Direct APK Updates:** Update prompts now link straight to the latest APK download when available so getting new releases takes fewer taps.
+### What's New in v3.5
+- **In-App Auto-Updater (Hero Feature):** Download new 80endance APK updates directly inside the app with a live flicker-free progress bar (`%` and `MB` downloaded), automatic `FileProvider` package installer launch at 100%, unknown-sources permission guidance, and automatic startup cache cleanup.
+- **Celebration Particle Engine & 120Hz Micro-Animations:** Multi-emitter particle bursts for Streak Milestones, Perfect 5/5 Weeks, 80% Comebacks, and Achievement Unlocks, paired with living streak flames, floating `+/-%` delta pills, tabular odometer counters, and tactile spring press physics.
+- **Class Pulse, Streak Arena & Smart Widgets 2.0:** Next-Day Poll v2 with anonymous reason chips, Weekly Squad Goal tracker, opt-in Class Streak Arena with 1-tap 🔥 Cheer, and home screen widgets with 15-second Undo & Evening Poll mode.
+- **Liquid Glass 2.0 & Expressive UI:** Custom thin-film glass sliders, specular hero sheen, interactive 3D card tilt, animated A/L subject progress bars in Reports, and frosted glass skeletons.
 
-### Bug Fixes & Polish
-- Optimized adaptive and Material You themed app icon with a crisp transparent monochrome vector for Pixel themed icons and balanced icon framing for Samsung and other launchers.
-- Improved home widget sync so attendance check-ins, undo actions, and evening poll votes stay updated immediately across your home screen and app.
+### State Bug Fixes & Stability
+- **Non-School Day & Holiday Guard:** Admin "No School" events, Exam Breaks, and Poya/Public holidays now suppress daily check-in prompts, block accidental attendance logging, and stay excluded from missed-day catch-up and background reminders.
+- **Flicker-Free Updater & Admin Navigation:** Eliminated live progress bar flashing during APK downloads, fixed Admin Panel tab indicator jumping on the Config tab, and synced subject session counts with the student's `countExcusedAsPresent` rule.

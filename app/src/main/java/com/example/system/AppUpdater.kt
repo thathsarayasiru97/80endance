@@ -219,6 +219,8 @@ object AppUpdater {
                 FileOutputStream(tempFile).use { output ->
                     val buffer = ByteArray(BUFFER_SIZE)
                     var downloaded = 0L
+                    var lastEmittedProgress = -1f
+                    var lastEmitTimeMs = 0L
                     var bytesRead: Int
                     while (input.read(buffer).also { bytesRead = it } != -1) {
                         coroutineContext.ensureActive()
@@ -231,12 +233,22 @@ object AppUpdater {
                             val approxMb = downloaded.toFloat() / (15f * 1024f * 1024f)
                             approxMb.coerceIn(0.02f, 0.95f)
                         }
-                        _downloadProgress.value = progress
-                        _downloadState.value = ApkDownloadState.Downloading(
-                            progress = progress,
-                            downloadedBytes = downloaded,
-                            totalBytes = totalBytes
-                        )
+                        val nowMs = System.currentTimeMillis()
+                        val isCompleteChunk = totalBytes > 0L && downloaded >= totalBytes
+                        if (isCompleteChunk ||
+                            lastEmittedProgress < 0f ||
+                            (progress - lastEmittedProgress) >= 0.005f ||
+                            (nowMs - lastEmitTimeMs) >= 40L
+                        ) {
+                            lastEmittedProgress = progress
+                            lastEmitTimeMs = nowMs
+                            _downloadProgress.value = progress
+                            _downloadState.value = ApkDownloadState.Downloading(
+                                progress = progress,
+                                downloadedBytes = downloaded,
+                                totalBytes = totalBytes
+                            )
+                        }
                     }
                     output.flush()
                 }

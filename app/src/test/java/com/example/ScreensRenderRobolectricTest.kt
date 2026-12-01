@@ -1802,6 +1802,12 @@ class ScreensRenderRobolectricTest {
             }
         }
         composeTestRule.waitForIdle()
+        // If current date is in December 2026, navigate back to November 2026
+        val currentYm = com.example.data.DateUtils.currentYearMonth()
+        if (currentYm.first == 2026 && currentYm.second == 12) {
+            composeTestRule.onNodeWithTag("calendar_prev_month").performClick()
+            composeTestRule.waitForIdle()
+        }
         composeTestRule.onNodeWithTag("calendar_lazy_column")
             .performScrollToNode(hasTestTag("calendar_day_2026-11-17"))
         composeTestRule.onNodeWithTag("calendar_day_2026-11-17").performClick()

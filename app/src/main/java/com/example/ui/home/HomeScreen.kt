@@ -752,7 +752,8 @@ fun HomeScreen(
                                     },
                                     shape = RoundedCornerShape(999.dp),
                                     modifier = Modifier
-                                        .clickable { privacyBlurred = !privacyBlurred }
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .bouncyClickable(pressedScale = 0.93f) { privacyBlurred = !privacyBlurred }
                                         .testTag("privacy_blur_toggle")
                                 ) {
                                     Row(
@@ -778,7 +779,8 @@ fun HomeScreen(
                                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                                     shape = RoundedCornerShape(999.dp),
                                     modifier = Modifier
-                                        .clickable { showParentSummary = true }
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .bouncyClickable(pressedScale = 0.93f) { showParentSummary = true }
                                         .testTag("home_parent_summary_btn")
                                 ) {
                                     Row(
@@ -826,29 +828,40 @@ fun HomeScreen(
                                 else ->
                                     "Below ${activeStats.thresholdPercent}% — attend the next ${activeStats.daysNeededToRecover} consecutive school day${if (activeStats.daysNeededToRecover == 1) "" else "s"} to recover eligibility."
                             }
-                            AnimatedContent(
-                                targetState = Triple(forecastBg, forecastFg, forecastText),
-                                transitionSpec = {
-                                    (fadeIn(tween(240)) + slideInVertically { 12 })
-                                        .togetherWith(fadeOut(tween(180)) + slideOutVertically { -12 })
-                                },
-                                label = "forecast_banner_anim",
-                                modifier = Modifier.animateContentSize(
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioLowBouncy,
-                                        stiffness = Spring.StiffnessMediumLow
+                            val animatedForecastBg by animateColorAsState(
+                                targetValue = forecastBg,
+                                animationSpec = tween(240),
+                                label = "forecast_bg_anim"
+                            )
+                            val animatedForecastFg by animateColorAsState(
+                                targetValue = forecastFg,
+                                animationSpec = tween(240),
+                                label = "forecast_fg_anim"
+                            )
+                            Surface(
+                                color = animatedForecastBg,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .animateContentSize(
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioLowBouncy,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        )
                                     )
-                                )
-                            ) { (bg, fg, copy) ->
-                                Surface(
-                                    color = bg,
-                                    shape = RoundedCornerShape(16.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
+                            ) {
+                                AnimatedContent(
+                                    targetState = forecastText,
+                                    transitionSpec = {
+                                        (fadeIn(tween(220)) + slideInVertically { 10 })
+                                            .togetherWith(fadeOut(tween(150)) + slideOutVertically { -10 })
+                                    },
+                                    label = "forecast_banner_anim"
+                                ) { copy ->
                                     Text(
                                         text = copy,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = fg,
+                                        color = animatedForecastFg,
                                         modifier = Modifier.padding(14.dp)
                                     )
                                 }
@@ -1336,6 +1349,18 @@ fun HomeScreen(
                                 }
                                 val currentTodayIdx = quickStatuses.indexOf(todayRec?.statusEnum ?: AttendanceStatus.PRESENT)
                                     .coerceAtLeast(0)
+                                AnimatedVisibility(
+                                    visible = todayRec == null,
+                                    enter = fadeIn(tween(180)) + expandVertically(),
+                                    exit = fadeOut(tween(140)) + shrinkVertically()
+                                ) {
+                                    Text(
+                                        text = "Tap or slide below for 1-tap check-in:",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                                 SlidableLiquidGlassSegmentedBar(
                                     options = quickStatusOptions,
                                     selectedIndex = currentTodayIdx,
@@ -1421,7 +1446,8 @@ fun HomeScreen(
                                     color = MaterialTheme.colorScheme.primaryContainer,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
-                                        .clickable { showSwipeCatchUpDeck = true }
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .bouncyClickable(pressedScale = 0.92f) { showSwipeCatchUpDeck = true }
                                         .testTag("home_open_swipe_deck_btn")
                                 ) {
                                     Row(
