@@ -1093,7 +1093,8 @@ class AttendanceRepository(
         title: String,
         category: PersonalMarkerCategory,
         note: String?,
-        existingMarkerId: String? = null
+        existingMarkerId: String? = null,
+        mandatorySbaLab: Boolean = false
     ): Result<Unit> {
         val path = "users/$userId/personal_markers"
         return try {
@@ -1109,6 +1110,7 @@ class AttendanceRepository(
                     "dateKey" to dateKey,
                     "title" to cleanTitle,
                     "category" to category.raw,
+                    "mandatorySbaLab" to mandatorySbaLab,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 if (cleanNote != null) {
@@ -1124,6 +1126,7 @@ class AttendanceRepository(
                     "title" to cleanTitle,
                     "category" to category.raw,
                     "note" to cleanNote,
+                    "mandatorySbaLab" to mandatorySbaLab,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 ).filterValues { it != null }

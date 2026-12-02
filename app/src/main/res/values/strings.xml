@@ -53,4 +53,11 @@
     <string name="poll_channel_desc">Daily 8:00 PM roll-call asking if you plan to attend tomorrow and showing live turnout.</string>
     <string name="notif_poll_yes">Yes, Coming</string>
     <string name="notif_poll_no">No, Not Coming</string>
+    <string name="mini_pill_widget_label">80endance Lock-Screen Pill (2×1)</string>
+    <string name="mini_pill_widget_description">Ultra-compact 2×1 mini pill showing only your 80% buffer (+4 skips) and a single ✓ check-in button for today.</string>
+    <string name="streak_freeze_title">Streak Freeze Tokens</string>
+    <string name="streak_freeze_subtitle">1 earned every 15 consecutive school days (max 2 banked)</string>
+    <string name="streak_freeze_use_action">Spend Freeze</string>
+    <string name="sba_deadline_guard_title">Mandatory Lab / SBA Guard</string>
+    <string name="ghost_town_alert_title">Class Quorum / Ghost Town Alert</string>
 </resources>

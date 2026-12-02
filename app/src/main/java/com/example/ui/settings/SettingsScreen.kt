@@ -126,6 +126,7 @@ import com.example.data.FeedbackType
 import com.example.data.GlassMaterialPreset
 import com.example.data.WidgetThemeStyle
 import com.example.system.AppUpdateChecker
+import com.example.system.AttendanceMiniPillWidgetProvider
 import com.example.system.AttendanceWidgetProvider
 import com.example.system.ReminderScheduler
 import com.example.system.UpdateCheckStatusSummary
@@ -1493,6 +1494,106 @@ fun SettingsScreen(
                                 Icon(Icons.Rounded.Widgets, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Pin Smart Widget to Home Screen")
+                            }
+
+                            // Lock-Screen Companion Widget (2x1 Mini Pill) Preview & 1-Tap Pin
+                            val miniPillBufferLabel = when {
+                                state.currentTermStats.totalCountedDays == 0 -> "+0 skips"
+                                state.currentTermStats.eligible && state.currentTermStats.safeSkipsRemaining == 1 -> "+1 skip"
+                                state.currentTermStats.eligible -> "+${state.currentTermStats.safeSkipsRemaining} skips"
+                                else -> "-${state.currentTermStats.daysNeededToRecover}d buffer"
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_mini_pill_widget_preview")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Lock-Screen Companion (2×1 Mini Pill)",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "Glance 1.2.0 dynamic colors • Shows only your 80% buffer & a single ✓ button",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        // Live 2x1 Mini Pill Visual Preview
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                            shape = RoundedCornerShape(999.dp),
+                                            border = androidx.compose.foundation.BorderStroke(
+                                                width = 1.dp,
+                                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                            )
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(start = 12.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = miniPillBufferLabel,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                )
+                                                Surface(
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    shape = RoundedCornerShape(999.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "✓",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = MaterialTheme.colorScheme.onPrimary,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    LiquidGlassButton(
+                                        onClick = {
+                                            val manager = AppWidgetManager.getInstance(context)
+                                            val provider = ComponentName(context, AttendanceMiniPillWidgetProvider::class.java)
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.isRequestPinAppWidgetSupported) {
+                                                manager.requestPinAppWidget(provider, null, null)
+                                            } else {
+                                                Toast.makeText(
+                                                    context,
+                                                    "Long-press your home screen and add the 80endance Lock-Screen Pill (2×1).",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
+                                        },
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                        contentColor = MaterialTheme.colorScheme.secondary,
+                                        minHeight = 44.dp,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("settings_pin_mini_pill_widget_button")
+                                    ) {
+                                        Icon(Icons.Rounded.Widgets, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("Pin 2×1 Lock-Screen Mini Pill")
+                                    }
+                                }
                             }
                         }
                     }

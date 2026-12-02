@@ -732,6 +732,7 @@ data class PersonalAcademicMarker(
     val title: String = "",
     val category: String = PersonalMarkerCategory.EXAM.raw,
     val note: String? = null,
+    val mandatorySbaLab: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {

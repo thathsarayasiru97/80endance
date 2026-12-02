@@ -1388,7 +1388,7 @@ class ScreensRenderRobolectricTest {
                         onEditDate = {},
                         onDeleteDate = {},
                         onBulkLogAttendance = { _, _, _ -> },
-                        onSavePersonalMarker = { _, _, _, _, _ -> },
+                        onSavePersonalMarker = { _, _, _, _, _, _ -> },
                         onDeletePersonalMarker = {}
                     )
                 }
@@ -1814,7 +1814,89 @@ class ScreensRenderRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("calendar_before_start_notice").assertIsDisplayed()
     }
+
+    @Test
+    fun homeScreenRendersSbaDeadlineGuardGhostTownAlertAndStreakFreezeTokenBar() {
+        val tomorrowKey = DateUtils.addDays(DateUtils.todayKey(), 1)
+        val mandatoryMarker = com.example.data.PersonalAcademicMarker(
+            id = "sba_phys_1",
+            userId = "u1",
+            dateKey = tomorrowKey,
+            title = "Physics SBA Practical",
+            category = com.example.data.PersonalMarkerCategory.PRACTICAL.raw,
+            mandatorySbaLab = true
+        )
+        val richState = sampleState.copy(
+            appSettings = sampleState.appSettings.copy(nextDayPollEnabled = true),
+            pollWindow = com.example.data.NextDayPollWindow(
+                isOpen = true,
+                targetDateKey = tomorrowKey,
+                isTomorrowTarget = true,
+                isTargetSchoolDay = true
+            ),
+            nextDayPollSummary = com.example.data.NextDayPollSummary(
+                targetDateKey = tomorrowKey,
+                totalVotes = 19,
+                goingCount = 6,
+                notGoingCount = 13,
+                goingPercent = 31.6,
+                notGoingPercent = 68.4,
+                myVoteGoing = false,
+                myClassGoingCount = 6,
+                myClassNotGoingCount = 13,
+                myClassTotalCount = 19,
+                myClassGoingPercent = 31.6,
+                myClassNotGoingPercent = 68.4,
+                isClassGhostTownAlert = true
+            ),
+            tomorrowMandatorySbaMarkers = listOf(mandatoryMarker),
+            streakFreezeStatus = com.example.data.StreakFreezeStatus(
+                availableTokens = 1,
+                maxTokens = 2,
+                daysIntoCurrentCycle = 5,
+                daysUntilNextFreeze = 10,
+                eligibleDateToFreeze = "2026-11-27",
+                eligibleDateStreakIfFrozen = 16
+            )
+        )
+
+        var spentFreezeDate: String? = null
+        composeTestRule.setContent {
+            EightyEndanceTheme {
+                LiquidGlassBackdropHost {
+                    HomeScreen(
+                        state = richState,
+                        scopeMode = DashboardScopeMode.CURRENT_TERM,
+                        onScopeModeChange = {},
+                        onOpenCheckIn = {},
+                        onSyncClick = {},
+                        onSpendStreakFreeze = { dk -> spentFreezeDate = dk }
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // 1. SBA & Practical Lab Deadline Guard banner
+        composeTestRule.onNodeWithTag("home_lazy_column")
+            .performScrollToNode(hasTestTag("home_sba_deadline_guard_banner"))
+        composeTestRule.onNodeWithTag("home_sba_deadline_guard_banner").assertIsDisplayed()
+
+        // 2. Class Quorum / "Ghost Town" Alert banner inside Next-Day School Poll card
+        composeTestRule.onNodeWithTag("home_lazy_column")
+            .performScrollToNode(hasTestTag("next_day_poll_ghost_town_banner"))
+        composeTestRule.onNodeWithTag("next_day_poll_ghost_town_banner").assertIsDisplayed()
+
+        // 3. Streak Freeze Token Bar + Spend Freeze action
+        composeTestRule.onNodeWithTag("home_lazy_column")
+            .performScrollToNode(hasTestTag("streak_freeze_token_bar"))
+        composeTestRule.onNodeWithTag("streak_freeze_token_bar").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("spend_streak_freeze_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("spend_streak_freeze_button").performClick()
+        org.junit.Assert.assertEquals("2026-11-27", spentFreezeDate)
+    }
 }
+
 
 
 

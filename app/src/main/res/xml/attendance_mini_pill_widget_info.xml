@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp"
+    android:minHeight="40dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="1"
+    android:maxResizeWidth="320dp"
+    android:maxResizeHeight="90dp"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/widget_attendance_mini_pill"
+    android:previewLayout="@layout/widget_attendance_mini_pill"
+    android:resizeMode="horizontal"
+    android:widgetCategory="home_screen|keyguard"
+    android:description="@string/mini_pill_widget_description" />

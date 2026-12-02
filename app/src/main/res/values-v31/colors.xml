@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Glance 1.2.0 Material You dynamic system color tokens (Android 12+ / API 31+) -->
+    <color name="widget_mini_pill_surface">@android:color/system_neutral1_900</color>
+    <color name="widget_mini_pill_border">@android:color/system_accent1_400</color>
+    <color name="widget_mini_pill_buffer_text">@android:color/system_accent1_100</color>
+    <color name="widget_mini_pill_btn_bg">@android:color/system_accent1_600</color>
+    <color name="widget_mini_pill_btn_done_bg">@android:color/system_accent2_700</color>
+    <color name="widget_mini_pill_btn_text">@android:color/system_neutral1_50</color>
+</resources>

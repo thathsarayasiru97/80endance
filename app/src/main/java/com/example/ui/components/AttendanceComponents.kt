@@ -119,6 +119,9 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.res.painterResource
+import com.example.R
 import com.example.data.AttendanceCalculator
 import com.example.data.AttendanceRecord
 import com.example.data.AttendanceStats
@@ -128,6 +131,8 @@ import com.example.data.DateUtils
 import com.example.data.Notice
 import com.example.data.NoticeCategory
 import com.example.data.NoticeTargetType
+import com.example.data.PersonalAcademicMarker
+import com.example.data.StreakFreezeStatus
 import com.example.data.SyncStatus
 import com.example.data.WeekDaySummary
 import com.example.ui.theme.LocalAttendanceColors
@@ -712,6 +717,8 @@ fun StreakAndWeeklyCard(
     streak: Int,
     weeklySummary: List<WeekDaySummary>,
     onDayClick: (String) -> Unit,
+    streakFreezeStatus: StreakFreezeStatus = StreakFreezeStatus(),
+    onSpendStreakFreeze: ((String?) -> Unit)? = null,
     onStreakCelebrateClick: (() -> Unit)? = null
 ) {
     val semantic = LocalAttendanceColors.current
@@ -879,6 +886,157 @@ fun StreakAndWeeklyCard(
                 }
             }
 
+            // Streak Freeze Token Bar (1 earned every 15 consecutive school days attended, max 2 banked)
+            val iceAccent = Color(0xFF38BDF8)
+            val iceContainer = iceAccent.copy(alpha = 0.14f)
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (streakFreezeStatus.availableTokens > 0) {
+                        iceAccent.copy(alpha = 0.45f)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    }
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("streak_freeze_token_bar")
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Surface(
+                                color = iceContainer,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_streak_freeze),
+                                        contentDescription = "Streak Freeze token",
+                                        tint = iceAccent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            Column {
+                                Text(
+                                    text = "Streak Freeze • ${streakFreezeStatus.availableTokens}/${streakFreezeStatus.maxTokens} banked",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (streakFreezeStatus.availableTokens >= streakFreezeStatus.maxTokens) {
+                                        "Max 2 freezes banked • Protects a missed or rest day"
+                                    } else {
+                                        "1 every ${AttendanceCalculator.STREAK_FREEZE_EARN_INTERVAL}d (${streakFreezeStatus.daysIntoCurrentCycle}/${AttendanceCalculator.STREAK_FREEZE_EARN_INTERVAL}d • ${streakFreezeStatus.daysUntilNextFreeze}d to next)"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        // 2 Crystal Token Slots
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            for (slot in 1..streakFreezeStatus.maxTokens) {
+                                val filled = slot <= streakFreezeStatus.availableTokens
+                                Surface(
+                                    color = if (filled) iceContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(
+                                        width = 1.dp,
+                                        color = if (filled) iceAccent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                    ),
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.ic_streak_freeze),
+                                            contentDescription = if (filled) "Banked Streak Freeze" else "Empty Streak Freeze slot",
+                                            tint = if (filled) iceAccent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (streakFreezeStatus.canSpendFreezeNow &&
+                        streakFreezeStatus.eligibleDateToFreeze != null &&
+                        onSpendStreakFreeze != null
+                    ) {
+                        val targetFreezeDate = streakFreezeStatus.eligibleDateToFreeze
+                        Surface(
+                            color = iceAccent.copy(alpha = 0.18f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, iceAccent.copy(alpha = 0.65f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .bouncyClickable(pressedScale = 0.96f) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onSpendStreakFreeze(targetFreezeDate)
+                                }
+                                .testTag("spend_streak_freeze_button")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Protect your streak on ${DateUtils.formatReadableShort(targetFreezeDate)}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Spend 1 Streak Freeze to bridge this unlogged or rest day",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Surface(
+                                    color = iceAccent,
+                                    shape = RoundedCornerShape(999.dp)
+                                ) {
+                                    Text(
+                                        text = "Spend ❄",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFF061320),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(14.dp))
 
             Row(
@@ -886,9 +1044,11 @@ fun StreakAndWeeklyCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 weeklySummary.forEachIndexed { idx, day ->
+                    val isFrozenDay = day.dateKey in streakFreezeStatus.frozenDateKeys
                     val (targetBg, targetFg, symbol) = when {
                         day.holidayLabel != null -> Triple(semantic.poyaContainer, semantic.onPoyaContainer, "P")
                         day.status == AttendanceStatus.PRESENT -> Triple(semantic.presentContainer, semantic.present, "✓")
+                        isFrozenDay -> Triple(iceContainer, iceAccent, "❄")
                         day.status == AttendanceStatus.ABSENT -> Triple(semantic.absentContainer, semantic.absent, "✕")
                         day.status == AttendanceStatus.MEDICAL -> Triple(semantic.medicalContainer, semantic.medical, "M")
                         day.status == AttendanceStatus.SCHOOL_EVENT -> Triple(semantic.schoolEventContainer, semantic.schoolEvent, "E")
@@ -1014,6 +1174,7 @@ fun DailyCheckInDialog(
     subjects: List<String>,
     isSaving: Boolean,
     previewForStatus: ((AttendanceStatus) -> CheckInImpactPreview?)? = null,
+    mandatorySbaMarkers: List<PersonalAcademicMarker> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (status: AttendanceStatus, subjectTags: List<String>, note: String?) -> Unit,
     onDelete: (() -> Unit)? = null
@@ -1137,6 +1298,45 @@ fun DailyCheckInDialog(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                if (mandatorySbaMarkers.isNotEmpty()) {
+                                    val firstMandatory = mandatorySbaMarkers.first()
+                                    val dayWord = if (dateKey == DateUtils.todayKey()) "today" else "on ${DateUtils.formatReadableShort(dateKey)}"
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Surface(
+                                        color = semantic.absentContainer.copy(alpha = 0.9f),
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.2.dp, semantic.absent.copy(alpha = 0.65f)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("checkin_mandatory_sba_warning")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.WarningAmber,
+                                                contentDescription = "Mandatory SBA Lab Guard",
+                                                tint = semantic.absent,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "Do NOT skip $dayWord—${firstMandatory.title} scheduled",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = semantic.onAbsentContainer
+                                                )
+                                                Text(
+                                                    text = "Mandatory Lab / SBA sign-off required regardless of safe skips.",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = semantic.onAbsentContainer.copy(alpha = 0.9f)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                                 Spacer(modifier = Modifier.height(22.dp))
 
                                 val absentImpact = remember(dateKey, previewForStatus) {

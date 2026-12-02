@@ -33,6 +33,7 @@ object ReminderScheduler {
     const val DANGER_NUDGE_NOTIFICATION_ID = 8004
     const val POLL_NOTIFICATION_ID = 8005
     const val POLL_RESULT_NOTIFICATION_ID = 8006
+    const val GHOST_TOWN_NOTIFICATION_ID = 8007
     const val BACKGROUND_SERVICE_NOTIFICATION_ID = 8099
     const val ACTION_DAILY_REMINDER = "com.example.action.DAILY_REMINDER"
     const val ACTION_SUNDAY_PREP = "com.example.action.SUNDAY_PREP"
@@ -534,6 +535,51 @@ object ReminderScheduler {
 
         return runCatching {
             NotificationManagerCompat.from(appContext).notify(POLL_RESULT_NOTIFICATION_ID, notif)
+            true
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Fires a Class Quorum / "Ghost Town" Alert notification when >60% of the student's class
+     * votes Skipping in the evening poll.
+     */
+    fun showClassGhostTownQuorumNotification(
+        context: Context,
+        className: String,
+        summary: NextDayPollSummary,
+        isTomorrowTarget: Boolean = true
+    ): Boolean {
+        val cleanClass = className.trim()
+        if (cleanClass.isEmpty() || !summary.isClassGhostTownAlert) return false
+        val appContext = context.applicationContext
+        ensureNotificationChannel(appContext)
+        if (!hasNotificationPermission(appContext)) return false
+
+        val openIntent = Intent(appContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openPending = PendingIntent.getActivity(
+            appContext,
+            8034,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val headline = summary.ghostTownHeadline(cleanClass, isTomorrowTarget)
+        val detail = "$headline (${summary.myClassNotGoingCount} of ${summary.myClassTotalCount} classmates in $cleanClass voted Skipping for ${DateUtils.formatReadableShort(summary.targetDateKey)})."
+
+        val notif = NotificationCompat.Builder(appContext, POLL_CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Ghost Town Alert • $cleanClass")
+            .setContentText(headline)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openPending)
+            .build()
+
+        return runCatching {
+            NotificationManagerCompat.from(appContext).notify(GHOST_TOWN_NOTIFICATION_ID, notif)
             true
         }.getOrDefault(false)
     }

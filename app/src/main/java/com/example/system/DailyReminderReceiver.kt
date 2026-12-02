@@ -558,6 +558,21 @@ class DailyReminderReceiver : BroadcastReceiver() {
             summary = summary,
             userVotedGoing = going
         )
+        val studentClass = profile?.className?.takeIf { it.isNotBlank() }
+        if (summary.isClassGhostTownAlert && studentClass != null) {
+            val prefsStore = LocalPreferencesStore(appCtx)
+            val snap = prefsStore.getSnapshot()
+            if (snap.lastGhostTownAlertDate != window.targetDateKey) {
+                prefsStore.markGhostTownAlertFiredForDate(window.targetDateKey)
+                ReminderScheduler.showClassGhostTownQuorumNotification(
+                    context = appCtx,
+                    className = studentClass,
+                    summary = summary,
+                    isTomorrowTarget = window.isTomorrowTarget
+                )
+            }
+        }
     }
 }
+
 

@@ -99,6 +99,7 @@ import com.example.data.DateUtils
 import com.example.data.NextDayPollSummary
 import com.example.data.NextDayPollWindow
 import com.example.data.NextDayVoteReason
+import com.example.data.PersonalAcademicMarker
 import kotlin.math.roundToInt
 import com.example.data.Notice
 import com.example.ui.components.AlJourneyTimelineSheet
@@ -166,6 +167,7 @@ fun HomeScreen(
     onSaveCustomAvatar: (String?) -> Unit = {},
     onDismissBroadcast: (String) -> Unit = {},
     onDismissResolvedFeedback: (String) -> Unit = {},
+    onSpendStreakFreeze: (String?) -> Unit = {},
     celebrationEvent: CelebrationEvent? = null,
     onDismissCelebration: () -> Unit = {},
     onMarkSwipeDeckAutoOffered: () -> Unit = {},
@@ -871,6 +873,87 @@ fun HomeScreen(
                 }
             }
 
+            // 3b-0. SBA & Practical Lab Deadline Guard Banner (warns "Do NOT skip tomorrow—Physics SBA Practical scheduled" even if student has 10 safe skips left)
+            val activeSbaMarkerForTomorrow = state.tomorrowMandatorySbaMarkers.firstOrNull()
+            val activeSbaMarkerForToday = state.todayMandatorySbaMarkers.firstOrNull()?.takeIf { state.todayRecord == null }
+            val activeSbaGuardMarker = activeSbaMarkerForTomorrow ?: activeSbaMarkerForToday
+            val activeSbaIsTomorrow = activeSbaMarkerForTomorrow != null
+            if (activeSbaGuardMarker != null) {
+                item(key = "home_sba_deadline_guard_banner") {
+                    val dayWord = if (activeSbaIsTomorrow) "tomorrow" else "today"
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = semantic.absentContainer.copy(alpha = 0.90f),
+                        border = BorderStroke(1.4.dp, semantic.absent.copy(alpha = 0.72f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_sba_deadline_guard_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                color = semantic.absent.copy(alpha = 0.18f),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.WarningAmber,
+                                        contentDescription = "SBA & Practical Lab Deadline Guard",
+                                        tint = semantic.absent,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Surface(
+                                        color = semantic.absent,
+                                        shape = RoundedCornerShape(999.dp)
+                                    ) {
+                                        Text(
+                                            text = "MANDATORY SBA / LAB GUARD",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = DateUtils.formatReadableShort(activeSbaGuardMarker.dateKey),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = semantic.onAbsentContainer.copy(alpha = 0.85f)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = "Do NOT skip $dayWord—${activeSbaGuardMarker.title} scheduled",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = semantic.onAbsentContainer
+                                )
+                                Text(
+                                    text = if (activeStats.safeSkipsRemaining > 0) {
+                                        "Overrides your +${activeStats.safeSkipsRemaining} safe skip${if (activeStats.safeSkipsRemaining == 1) "" else "s"} — practical sign-off / SBA attendance is mandatory."
+                                    } else {
+                                        "Practical sign-off / SBA attendance is mandatory for A/L assessment records."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = semantic.onAbsentContainer.copy(alpha = 0.9f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // 3b. Danger-Zone Smart Nudge Banner (only shown when sitting right on the 80% edge)
             if (state.isInDangerZone && !privacyBlurred) {
                 item(key = "danger_zone_nudge_banner") {
@@ -922,6 +1005,7 @@ fun HomeScreen(
                         window = state.pollWindow,
                         summary = state.nextDayPollSummary,
                         myClassName = profile?.className,
+                        tomorrowMandatorySbaMarkers = state.tomorrowMandatorySbaMarkers,
                         onVote = onVoteNextDay
                     )
                 }
@@ -1538,6 +1622,8 @@ fun HomeScreen(
                     StreakAndWeeklyCard(
                         streak = state.currentStreak,
                         weeklySummary = state.weeklySummary,
+                        streakFreezeStatus = state.streakFreezeStatus,
+                        onSpendStreakFreeze = onSpendStreakFreeze,
                         onDayClick = { dateKey -> onOpenCheckIn(dateKey) }
                     )
                 }
@@ -1768,6 +1854,7 @@ private fun NextDaySchoolPollCard(
     window: NextDayPollWindow,
     summary: NextDayPollSummary,
     myClassName: String?,
+    tomorrowMandatorySbaMarkers: List<PersonalAcademicMarker> = emptyList(),
     onVote: (Boolean, String?) -> Unit
 ) {
     val semantic = LocalAttendanceColors.current
@@ -2094,6 +2181,77 @@ private fun NextDaySchoolPollCard(
                                     text = "School: $comingPctInt%",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        // Class Quorum / "Ghost Town" Alert (>60% of specific class voted Skipping)
+                        if (summary.isClassGhostTownAlert) {
+                            Surface(
+                                color = semantic.medicalContainer.copy(alpha = 0.88f),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.2.dp, semantic.medical.copy(alpha = 0.65f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("next_day_poll_ghost_town_banner")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.WarningAmber,
+                                        contentDescription = "Class Quorum Ghost Town Alert",
+                                        tint = semantic.medical,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = summary.ghostTownHeadline(myClassName, window.isTomorrowTarget),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = semantic.onMedicalContainer
+                                        )
+                                        Text(
+                                            text = "Ghost Town Quorum Alert • ${summary.myClassNotGoingCount} of ${summary.myClassTotalCount} in $myClassName voted Skipping",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = semantic.onMedicalContainer.copy(alpha = 0.9f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Mandatory SBA / Lab Guard inside Evening Poll Card
+                    if (tomorrowMandatorySbaMarkers.isNotEmpty()) {
+                        val sbaMarker = tomorrowMandatorySbaMarkers.first()
+                        val dayWord = if (window.isTomorrowTarget) "tomorrow" else "today"
+                        Surface(
+                            color = semantic.absentContainer.copy(alpha = 0.88f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, semantic.absent.copy(alpha = 0.6f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("poll_sba_deadline_guard_chip")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.WarningAmber,
+                                    contentDescription = "Mandatory SBA Lab Guard",
+                                    tint = semantic.absent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Do NOT skip $dayWord—${sbaMarker.title} scheduled",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = semantic.onAbsentContainer
                                 )
                             }
                         }

@@ -201,11 +201,34 @@ data class NextDayPollSummary(
     val myVoteGoing: Boolean? = null,
     val myVoteReasonTag: String? = null,
     val myClassGoingCount: Int = 0,
+    val myClassNotGoingCount: Int = 0,
     val myClassTotalCount: Int = 0,
     val myClassGoingPercent: Double? = null,
+    val myClassNotGoingPercent: Double? = null,
+    val isClassGhostTownAlert: Boolean = false,
     val topClassReasons: List<Pair<NextDayVoteReason, Int>> = emptyList(),
     val topSchoolReasons: List<Pair<NextDayVoteReason, Int>> = emptyList()
-)
+) {
+    fun ghostTownHeadline(className: String, isTomorrow: Boolean = true): String {
+        val pct = (myClassNotGoingPercent ?: 0.0).roundToInt().coerceIn(0, 100)
+        val dayWord = if (isTomorrow) "tomorrow" else "today"
+        return "Heads up: $pct% of $className is skipping $dayWord."
+    }
+}
+
+data class StreakFreezeStatus(
+    val availableTokens: Int = 0,
+    val maxTokens: Int = AttendanceCalculator.MAX_BANKED_STREAK_FREEZES,
+    val earnIntervalDays: Int = AttendanceCalculator.STREAK_FREEZE_EARN_INTERVAL,
+    val daysIntoCurrentCycle: Int = 0,
+    val daysUntilNextFreeze: Int = AttendanceCalculator.STREAK_FREEZE_EARN_INTERVAL,
+    val frozenDateKeys: Set<String> = emptySet(),
+    val eligibleDateToFreeze: String? = null,
+    val eligibleDateStreakIfFrozen: Int = 0
+) {
+    val canSpendFreezeNow: Boolean
+        get() = availableTokens > 0 && !eligibleDateToFreeze.isNullOrBlank()
+}
 
 data class ClassPodiumEntry(
     val className: String,
@@ -238,6 +261,9 @@ data class ClassPulseSummary(
 )
 
 object AttendanceCalculator {
+
+    const val STREAK_FREEZE_EARN_INTERVAL = 15
+    const val MAX_BANKED_STREAK_FREEZES = 2
 
     fun resolveActiveTerm(terms: List<AcademicTerm>, todayKey: String = DateUtils.todayKey()): AcademicTerm {
         val effectiveTerms = terms.ifEmpty { SriLankaCalendarDefaults.defaultTerms }
@@ -685,11 +711,12 @@ object AttendanceCalculator {
         lockedRange: Pair<String, String>? = null,
         priorPresent: Int = 0,
         priorAbsent: Int = 0,
-        schoolStartDate: String? = null
+        schoolStartDate: String? = null,
+        frozenDateKeys: Set<String> = emptySet()
     ): Int {
         val cleanBlocks = deduplicatePeriodBlocks(periodBlocks, lockedRange)
         val hasPerfectBaseline = lockedRange != null && priorAbsent == 0 && priorPresent > 0
-        if (records.isEmpty() && cleanBlocks.isEmpty() && !hasPerfectBaseline) return 0
+        if (records.isEmpty() && cleanBlocks.isEmpty() && !hasPerfectBaseline && frozenDateKeys.isEmpty()) return 0
         val recordMap = deduplicateRecords(records).associateBy { it.dateKey }
         val nonSchoolDates = calendarEvents.filter { it.nonSchoolDay }.map { it.dateKey }.toSet()
         val validSchoolStart = schoolStartDate?.trim()?.takeIf { it.length == 10 }
@@ -697,8 +724,8 @@ object AttendanceCalculator {
         var cursor = todayKey
         val todayInBlock = cleanBlocks.any { it.containsDate(cursor) }
         val todayInBaseline = lockedRange != null && cursor >= lockedRange.first && cursor <= lockedRange.second
-        // If today has not been logged yet (and is not in a locked period/baseline), start from yesterday.
-        if (cursor !in recordMap && !todayInBlock && !todayInBaseline) {
+        // If today has not been logged yet (and is not in a locked period/baseline or frozen), start from yesterday.
+        if (cursor !in recordMap && !todayInBlock && !todayInBaseline && cursor !in frozenDateKeys) {
             cursor = DateUtils.addDays(cursor, -1)
         }
 
@@ -732,7 +759,14 @@ object AttendanceCalculator {
                     break
                 }
             }
-            val rec = recordMap[cursor] ?: break
+            val rec = recordMap[cursor]
+            if (rec == null) {
+                if (cursor in frozenDateKeys) {
+                    cursor = DateUtils.addDays(cursor, -1)
+                    continue
+                }
+                break
+            }
             when (rec.statusEnum) {
                 AttendanceStatus.PRESENT -> {
                     streak++
@@ -745,10 +779,107 @@ object AttendanceCalculator {
                     streak++
                     cursor = DateUtils.addDays(cursor, -1)
                 }
-                AttendanceStatus.ABSENT -> break
+                AttendanceStatus.ABSENT -> {
+                    if (cursor in frozenDateKeys) {
+                        cursor = DateUtils.addDays(cursor, -1)
+                    } else {
+                        break
+                    }
+                }
             }
         }
         return streak
+    }
+
+    /**
+     * Evaluates Streak Freeze tokens:
+     * - Awards 1 Streak Freeze for every 15 consecutive school days attended (capped at 2 banked freezes).
+     * - Finds if there is a recent missed/unlogged/rest school day (or today) where spending a freeze
+     *   would preserve or bridge the student's consecutive school-day streak.
+     */
+    fun calculateStreakFreezeStatus(
+        records: List<AttendanceRecord>,
+        calendarEvents: List<CalendarEvent>,
+        countExcusedAsPresent: Boolean,
+        todayKey: String = DateUtils.todayKey(),
+        periodBlocks: List<AttendancePeriodBlock> = emptyList(),
+        lockedRange: Pair<String, String>? = null,
+        priorPresent: Int = 0,
+        priorAbsent: Int = 0,
+        schoolStartDate: String? = null,
+        bankedTokens: Int = 0,
+        frozenDateKeys: Set<String> = emptySet(),
+        currentStreak: Int = 0
+    ): StreakFreezeStatus {
+        val safeBanked = bankedTokens.coerceIn(0, MAX_BANKED_STREAK_FREEZES)
+        val daysIntoCycle = (currentStreak % STREAK_FREEZE_EARN_INTERVAL).coerceIn(0, STREAK_FREEZE_EARN_INTERVAL - 1)
+        val daysUntilNext = (STREAK_FREEZE_EARN_INTERVAL - daysIntoCycle).coerceIn(1, STREAK_FREEZE_EARN_INTERVAL)
+
+        // Identify the most recent school day within the last 10 calendar days where spending a freeze
+        // either rescues a broken streak or bridges today/recent rest day.
+        var candidateDate: String? = null
+        var candidateStreak = currentStreak
+        if (safeBanked > 0) {
+            val cleanBlocks = deduplicatePeriodBlocks(periodBlocks, lockedRange)
+            val recordMap = deduplicateRecords(records).associateBy { it.dateKey }
+            val nonSchoolDates = calendarEvents.filter { it.nonSchoolDay }.map { it.dateKey }.toSet()
+            val validSchoolStart = schoolStartDate?.trim()?.takeIf { it.length == 10 }
+
+            var probe = todayKey
+            for (step in 0..10) {
+                if (validSchoolStart != null && probe < validSchoolStart) break
+                val isNonSchool = DateUtils.isWeekend(probe) || probe in nonSchoolDates
+                val isLocked = (lockedRange != null && probe <= lockedRange.second) || cleanBlocks.any { it.containsDate(probe) }
+                if (!isNonSchool && !isLocked && probe !in frozenDateKeys) {
+                    val rec = recordMap[probe]
+                    val isUnloggedOrAbsent = rec == null || rec.statusEnum == AttendanceStatus.ABSENT
+                    if (isUnloggedOrAbsent) {
+                        val simulatedFrozen = frozenDateKeys + probe
+                        val simulatedStreak = calculateCurrentStreak(
+                            records = records,
+                            calendarEvents = calendarEvents,
+                            countExcusedAsPresent = countExcusedAsPresent,
+                            todayKey = todayKey,
+                            periodBlocks = periodBlocks,
+                            lockedRange = lockedRange,
+                            priorPresent = priorPresent,
+                            priorAbsent = priorAbsent,
+                            schoolStartDate = schoolStartDate,
+                            frozenDateKeys = simulatedFrozen
+                        )
+                        // Eligible if freezing this date increases streak OR protects an existing run on today/recent missed day
+                        if (simulatedStreak > currentStreak || (simulatedStreak > 0 && (probe < todayKey || rec?.statusEnum == AttendanceStatus.ABSENT))) {
+                            candidateDate = probe
+                            candidateStreak = simulatedStreak
+                            break
+                        }
+                    }
+                }
+                probe = DateUtils.addDays(probe, -1)
+            }
+        }
+
+        return StreakFreezeStatus(
+            availableTokens = safeBanked,
+            maxTokens = MAX_BANKED_STREAK_FREEZES,
+            earnIntervalDays = STREAK_FREEZE_EARN_INTERVAL,
+            daysIntoCurrentCycle = daysIntoCycle,
+            daysUntilNextFreeze = daysUntilNext,
+            frozenDateKeys = frozenDateKeys,
+            eligibleDateToFreeze = candidateDate,
+            eligibleDateStreakIfFrozen = candidateStreak
+        )
+    }
+
+    /**
+     * Returns all PersonalAcademicMarkers on [dateKey] that are flagged as Mandatory Lab / SBA Day.
+     */
+    fun findMandatorySbaMarkersForDate(
+        markers: List<PersonalAcademicMarker>,
+        dateKey: String
+    ): List<PersonalAcademicMarker> {
+        if (dateKey.length != 10 || markers.isEmpty()) return emptyList()
+        return markers.filter { it.dateKey == dateKey && it.mandatorySbaLab }
     }
 
     fun calculateWeeklySummary(
@@ -2339,7 +2470,10 @@ object AttendanceCalculator {
         }
         val classTotal = classVotes.size
         val classGoing = classVotes.count { it.going }
+        val classNotGoing = (classTotal - classGoing).coerceAtLeast(0)
         val classPct = if (classTotal > 0) (classGoing * 100.0) / classTotal else null
+        val classNotGoingPct = if (classTotal > 0) (classNotGoing * 100.0) / classTotal else null
+        val isGhostTown = classTotal > 0 && classNotGoingPct != null && classNotGoingPct > 60.0
 
         val topClassReasons = classVotes
             .mapNotNull { it.reasonEnum }
@@ -2369,8 +2503,11 @@ object AttendanceCalculator {
             myVoteGoing = myVote,
             myVoteReasonTag = myReasonTag,
             myClassGoingCount = classGoing,
+            myClassNotGoingCount = classNotGoing,
             myClassTotalCount = classTotal,
             myClassGoingPercent = classPct,
+            myClassNotGoingPercent = classNotGoingPct,
+            isClassGhostTownAlert = isGhostTown,
             topClassReasons = topClassReasons,
             topSchoolReasons = topSchoolReasons
         )

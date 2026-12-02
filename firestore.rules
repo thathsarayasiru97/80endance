@@ -247,7 +247,8 @@ service cloud.firestore {
              isValidDateKey(data.dateKey) &&
              data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
              data.category in ['exam', 'practical', 'deadline', 'tuition', 'other'] &&
-             isOptionalString(data, 'note', 0, 300);
+             isOptionalString(data, 'note', 0, 300) &&
+             (!('mandatorySbaLab' in data) || data.mandatorySbaLab is bool);
     }
 
     function isValidNextDaySchoolVote(data) {
@@ -459,7 +460,7 @@ service cloud.firestore {
                            'userId', 'dateKey', 'title', 'category', 'createdAt', 'updatedAt'
                          ]) &&
                          incoming().keys().hasOnly([
-                           'userId', 'dateKey', 'title', 'category', 'note', 'createdAt', 'updatedAt'
+                           'userId', 'dateKey', 'title', 'category', 'note', 'mandatorySbaLab', 'createdAt', 'updatedAt'
                          ]) &&
                          isValidTimestamp(incoming().createdAt) &&
                          isValidTimestamp(incoming().updatedAt);
@@ -474,10 +475,10 @@ service cloud.firestore {
                          isValidTimestamp(incoming().updatedAt) &&
                          (isOwner(userId) || isAdmin()) &&
                          incoming().keys().hasOnly([
-                           'userId', 'dateKey', 'title', 'category', 'note', 'createdAt', 'updatedAt'
+                           'userId', 'dateKey', 'title', 'category', 'note', 'mandatorySbaLab', 'createdAt', 'updatedAt'
                          ]) &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
-                           'dateKey', 'title', 'category', 'note', 'updatedAt'
+                           'dateKey', 'title', 'category', 'note', 'mandatorySbaLab', 'updatedAt'
                          ]);
 
         allow delete: if isSignedIn() && isNotBlocked() && isValidId(userId) && isValidId(markerId) && (isOwner(userId) || isAdmin());

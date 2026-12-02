@@ -132,6 +132,7 @@ object AttendanceWidgetStore {
             .apply()
         AttendanceWidgetProvider.refreshAll(context.applicationContext)
         AttendancePillWidgetProvider.refreshAll(context.applicationContext)
+        AttendanceMiniPillWidgetProvider.refreshAll(context.applicationContext)
     }
 
     fun loadThemePrefs(context: Context): WidgetThemePrefs {
@@ -352,6 +353,7 @@ object AttendanceWidgetStore {
             .apply()
         AttendanceWidgetProvider.refreshAll(context.applicationContext)
         AttendancePillWidgetProvider.refreshAll(context.applicationContext)
+        AttendanceMiniPillWidgetProvider.refreshAll(context.applicationContext)
         AttendanceQuickTileService.requestListeningUpdate(context.applicationContext)
     }
 

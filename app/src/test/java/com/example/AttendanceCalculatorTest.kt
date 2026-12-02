@@ -1584,7 +1584,123 @@ class AttendanceCalculatorTest {
         )
         assertEquals(0, stats.totalCountedDays)
     }
+
+    @Test
+    fun classQuorumGhostTownAlertTriggersAboveSixtyPercentClassSkipping() {
+        val votes = listOf(
+            com.example.data.NextDaySchoolVote(
+                id = "2026-12-02_u1",
+                userId = "u1",
+                targetDateKey = "2026-12-02",
+                going = false,
+                className = "13-M1"
+            ),
+            com.example.data.NextDaySchoolVote(
+                id = "2026-12-02_u2",
+                userId = "u2",
+                targetDateKey = "2026-12-02",
+                going = false,
+                className = "13-M1"
+            ),
+            com.example.data.NextDaySchoolVote(
+                id = "2026-12-02_u3",
+                userId = "u3",
+                targetDateKey = "2026-12-02",
+                going = true,
+                className = "13-M1"
+            )
+        )
+        val summary = AttendanceCalculator.calculateNextDayPollSummary(
+            votes = votes,
+            currentUserId = "u1",
+            myClassName = "13-M1",
+            targetDateKey = "2026-12-02"
+        )
+        assertTrue(summary.isClassGhostTownAlert)
+        assertEquals(2, summary.myClassNotGoingCount)
+        assertEquals(3, summary.myClassTotalCount)
+        assertEquals(
+            "Heads up: 67% of 13-M1 is skipping tomorrow.",
+            summary.ghostTownHeadline("13-M1", isTomorrow = true)
+        )
+    }
+
+    @Test
+    fun streakFreezeTokensBridgeMissedDayAndEarnEveryFifteenDaysCappedAtTwo() {
+        // Mon 2026-05-04 PRESENT, Tue 2026-05-05 unlogged, Wed 2026-05-06 PRESENT
+        val records = listOf(
+            AttendanceRecord(dateKey = "2026-05-04", status = AttendanceStatus.PRESENT.raw),
+            AttendanceRecord(dateKey = "2026-05-06", status = AttendanceStatus.PRESENT.raw)
+        )
+        // Without freeze on Tue 2026-05-05, streak is 1 (only Wed)
+        val unFrozenStreak = AttendanceCalculator.calculateCurrentStreak(
+            records = records,
+            calendarEvents = emptyList(),
+            countExcusedAsPresent = true,
+            todayKey = "2026-05-06"
+        )
+        assertEquals(1, unFrozenStreak)
+
+        // Spending a freeze on Tue 2026-05-05 bridges Mon + Wed = 2 consecutive school days attended
+        val frozenStreak = AttendanceCalculator.calculateCurrentStreak(
+            records = records,
+            calendarEvents = emptyList(),
+            countExcusedAsPresent = true,
+            todayKey = "2026-05-06",
+            frozenDateKeys = setOf("2026-05-05")
+        )
+        assertEquals(2, frozenStreak)
+
+        val status = AttendanceCalculator.calculateStreakFreezeStatus(
+            currentStreak = 18,
+            bankedTokens = 1,
+            frozenDateKeys = setOf("2026-05-05"),
+            records = records,
+            calendarEvents = emptyList(),
+            countExcusedAsPresent = true,
+            todayKey = "2026-05-06"
+        )
+        assertEquals(1, status.availableTokens)
+        assertEquals(2, status.maxTokens)
+        assertEquals(3, status.daysIntoCurrentCycle)
+        assertEquals(12, status.daysUntilNextFreeze)
+    }
+
+    @Test
+    fun mandatorySbaLabMarkersFilterByDateAndMiniPillFormatsBufferLabel() {
+        val markers = listOf(
+            com.example.data.PersonalAcademicMarker(
+                id = "m1",
+                dateKey = "2026-12-02",
+                title = "Physics SBA Practical",
+                category = com.example.data.PersonalMarkerCategory.PRACTICAL.raw,
+                mandatorySbaLab = true
+            ),
+            com.example.data.PersonalAcademicMarker(
+                id = "m2",
+                dateKey = "2026-12-02",
+                title = "Optional Tuition",
+                category = com.example.data.PersonalMarkerCategory.TUITION.raw,
+                mandatorySbaLab = false
+            )
+        )
+        val mandatory = AttendanceCalculator.findMandatorySbaMarkersForDate(markers, "2026-12-02")
+        assertEquals(1, mandatory.size)
+        assertEquals("Physics SBA Practical", mandatory.first().title)
+
+        val snapWithFourSkips = com.example.system.WidgetSnapshot(
+            signedIn = true,
+            totalCountedDays = 20,
+            eligible = true,
+            safeSkipsRemaining = 4
+        )
+        assertEquals(
+            "+4 skips",
+            com.example.system.AttendanceMiniPillWidgetProvider.formatMiniPillBufferLabel(snapWithFourSkips)
+        )
+    }
 }
+
 
 
 

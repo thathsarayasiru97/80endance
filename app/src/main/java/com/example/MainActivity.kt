@@ -856,6 +856,7 @@ private fun AuthenticatedAppShell(
                             onSaveCustomAvatar = { base64 -> attendanceViewModel.updateCustomAvatar(base64) },
                             onDismissBroadcast = { id -> attendanceViewModel.dismissBroadcastAlert(id) },
                             onDismissResolvedFeedback = { id -> attendanceViewModel.dismissResolvedFeedbackAlert(id) },
+                            onSpendStreakFreeze = { dateKey -> attendanceViewModel.spendStreakFreeze(dateKey) },
                             celebrationEvent = celebrationEvent,
                             onDismissCelebration = { attendanceViewModel.dismissCelebration() },
                             onMarkSwipeDeckAutoOffered = { attendanceViewModel.markSwipeDeckAutoOffered() },
@@ -872,8 +873,8 @@ private fun AuthenticatedAppShell(
                             onBulkLogAttendance = { dateKeys, status, note ->
                                 attendanceViewModel.bulkLogAttendance(dateKeys, status, note)
                             },
-                            onSavePersonalMarker = { dk, title, cat, note, existingId ->
-                                attendanceViewModel.savePersonalMarker(dk, title, cat, note, existingId)
+                            onSavePersonalMarker = { dk, title, cat, note, existingId, mandatorySba ->
+                                attendanceViewModel.savePersonalMarker(dk, title, cat, note, existingId, mandatorySba)
                             },
                             onDeletePersonalMarker = { markerId ->
                                 attendanceViewModel.deletePersonalMarker(markerId)
@@ -1030,6 +1031,9 @@ private fun AuthenticatedAppShell(
         val existingRec = remember(state.attendanceRecords, activeCheckInDate) {
             state.attendanceRecords.firstOrNull { it.dateKey == activeCheckInDate }
         }
+        val activeDateMandatorySba = remember(state.personalMarkers, activeCheckInDate) {
+            AttendanceCalculator.findMandatorySbaMarkersForDate(state.personalMarkers, activeCheckInDate)
+        }
         DailyCheckInDialog(
             dateKey = activeCheckInDate,
             existingRecord = existingRec,
@@ -1048,6 +1052,7 @@ private fun AuthenticatedAppShell(
                     schoolStartDate = state.effectiveSchoolStartDateKey
                 )
             },
+            mandatorySbaMarkers = activeDateMandatorySba,
             onDismiss = {
                 attendanceViewModel.dismissCheckInPopup(
                     markDismissedToday = (manualCheckInDate == null)

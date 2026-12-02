@@ -43,6 +43,7 @@ import com.example.data.Notice
 import com.example.data.PersonalAcademicMarker
 import com.example.data.PersonalMarkerCategory
 import com.example.data.SriLankaCalendarDefaults
+import com.example.data.StreakFreezeStatus
 import com.example.data.StudentTrendSummary
 import com.example.data.SyncStatus
 import com.example.data.UndoableCheckInAction
@@ -147,7 +148,10 @@ data class StudentAppState(
     val streakArenaUseAnonymousAlias: Boolean = false,
     val cheeredPeerIdsToday: Set<String> = emptySet(),
     val classPulseSummary: ClassPulseSummary = ClassPulseSummary(),
-    val isAccountBlocked: Boolean = false
+    val isAccountBlocked: Boolean = false,
+    val streakFreezeStatus: StreakFreezeStatus = StreakFreezeStatus(),
+    val todayMandatorySbaMarkers: List<PersonalAcademicMarker> = emptyList(),
+    val tomorrowMandatorySbaMarkers: List<PersonalAcademicMarker> = emptyList()
 ) {
     val effectiveSchoolStartDateKey: String
         get() = appSettings.effectiveSchoolStartDate(profile?.alExamYear)
@@ -255,6 +259,8 @@ class AttendanceViewModel(
     private var lastDangerNudgeTriggeredDate: String = ""
     private var lastSyncedPollEnabled: Boolean? = null
     private var lastSyncedStreakSignature: String = ""
+    private var lastGhostTownTriggeredTargetDate: String = ""
+    private var lastFreezeSyncStreak: Int = -1
 
     private fun <T> Flow<T>.safeFirestoreFlow(fallback: T, tag: String): Flow<Pair<T, String?>> =
         this.combine(MutableStateFlow(Unit)) { value, _ -> value to (null as String?) }
@@ -502,7 +508,40 @@ class AttendanceViewModel(
             lockedRange = lockedRange,
             priorPresent = profile?.priorPresentCount ?: 0,
             priorAbsent = profile?.priorAbsentCount ?: 0,
-            schoolStartDate = schoolStartKey
+            schoolStartDate = schoolStartKey,
+            frozenDateKeys = prefs.frozenDateKeys
+        )
+        if (localState.prefsLoaded && streak != lastFreezeSyncStreak) {
+            lastFreezeSyncStreak = streak
+            viewModelScope.launch {
+                val newlyAwarded = localPrefs.syncStreakFreezeAwards(streak)
+                if (newlyAwarded > 0) {
+                    _snackbarMessage.value = "Earned +$newlyAwarded Streak Freeze token ($streak consecutive school days)!"
+                }
+            }
+        }
+        val streakFreezeStatus = AttendanceCalculator.calculateStreakFreezeStatus(
+            records = bundle.records,
+            calendarEvents = effectiveEvents,
+            countExcusedAsPresent = countExcused,
+            todayKey = todayKey,
+            periodBlocks = periodBlocks,
+            lockedRange = lockedRange,
+            priorPresent = profile?.priorPresentCount ?: 0,
+            priorAbsent = profile?.priorAbsentCount ?: 0,
+            schoolStartDate = schoolStartKey,
+            bankedTokens = prefs.bankedStreakFreezes,
+            frozenDateKeys = prefs.frozenDateKeys,
+            currentStreak = streak
+        )
+        val tomorrowKey = DateUtils.addDays(todayKey, 1)
+        val todayMandatorySbaMarkers = AttendanceCalculator.findMandatorySbaMarkersForDate(
+            markers = extras.personalMarkers,
+            dateKey = todayKey
+        )
+        val tomorrowMandatorySbaMarkers = AttendanceCalculator.findMandatorySbaMarkersForDate(
+            markers = extras.personalMarkers,
+            dateKey = tomorrowKey
         )
         val weekly = AttendanceCalculator.calculateWeeklySummary(
             records = bundle.records,
@@ -809,6 +848,31 @@ class AttendanceViewModel(
             myClassName = profile?.className,
             targetDateKey = pollWindow.targetDateKey
         )
+        val studentClass = profile?.className?.trim().orEmpty()
+        if (localState.prefsLoaded &&
+            profile?.setupCompleted == true &&
+            settings.nextDayPollEnabled &&
+            pollWindow.isOpen &&
+            studentClass.isNotEmpty() &&
+            pollSummary.isClassGhostTownAlert &&
+            prefs.lastGhostTownAlertDate != pollWindow.targetDateKey &&
+            lastGhostTownTriggeredTargetDate != pollWindow.targetDateKey
+        ) {
+            lastGhostTownTriggeredTargetDate = pollWindow.targetDateKey
+            val targetKey = pollWindow.targetDateKey
+            val isTomorrow = pollWindow.isTomorrowTarget
+            viewModelScope.launch {
+                val posted = ReminderScheduler.showClassGhostTownQuorumNotification(
+                    context = appContext,
+                    className = studentClass,
+                    summary = pollSummary,
+                    isTomorrowTarget = isTomorrow
+                )
+                if (posted) {
+                    localPrefs.markGhostTownAlertFiredForDate(targetKey)
+                }
+            }
+        }
         if (lastSyncedPollEnabled != settings.nextDayPollEnabled) {
             lastSyncedPollEnabled = settings.nextDayPollEnabled
             viewModelScope.launch {
@@ -939,7 +1003,10 @@ class AttendanceViewModel(
             streakArenaUseAnonymousAlias = prefs.streakArenaUseAnonymousAlias,
             cheeredPeerIdsToday = cheeredTodaySet,
             classPulseSummary = classPulseSummary,
-            isAccountBlocked = localState.isEmailBlocked
+            isAccountBlocked = localState.isEmailBlocked,
+            streakFreezeStatus = streakFreezeStatus,
+            todayMandatorySbaMarkers = todayMandatorySbaMarkers,
+            tomorrowMandatorySbaMarkers = tomorrowMandatorySbaMarkers
         )
     }.stateIn(
         scope = viewModelScope,
@@ -1746,6 +1813,7 @@ class AttendanceViewModel(
         category: PersonalMarkerCategory,
         note: String?,
         existingMarkerId: String? = null,
+        mandatorySbaLab: Boolean = false,
         onComplete: () -> Unit = {}
     ) {
         viewModelScope.launch {
@@ -1756,18 +1824,45 @@ class AttendanceViewModel(
                 title = title,
                 category = category,
                 note = note,
-                existingMarkerId = existingMarkerId
+                existingMarkerId = existingMarkerId,
+                mandatorySbaLab = mandatorySbaLab
             )
             _isSaving.value = false
             result.onSuccess {
+                val sbaTag = if (mandatorySbaLab) " (Mandatory SBA/Lab Guard on)" else ""
                 _snackbarMessage.value = if (existingMarkerId == null) {
-                    "Pinned \"$title\" to ${DateUtils.formatReadableShort(dateKey)}"
+                    "Pinned \"$title\" to ${DateUtils.formatReadableShort(dateKey)}$sbaTag"
                 } else {
-                    "Updated marker \"$title\""
+                    "Updated marker \"$title\"$sbaTag"
                 }
                 onComplete()
             }.onFailure { err ->
                 _snackbarMessage.value = err.message ?: "Could not save personal marker"
+            }
+        }
+    }
+
+    fun spendStreakFreeze(dateKey: String? = null) {
+        val snapshot = uiState.value
+        val freezeStatus = snapshot.streakFreezeStatus
+        if (freezeStatus.availableTokens <= 0) {
+            _snackbarMessage.value = "No Streak Freeze tokens banked — attend 15 consecutive school days to earn 1"
+            return
+        }
+        val targetDate = dateKey?.takeIf { it.length == 10 }
+            ?: freezeStatus.eligibleDateToFreeze
+            ?: DateUtils.todayKey()
+        if (targetDate in freezeStatus.frozenDateKeys) {
+            _snackbarMessage.value = "${DateUtils.formatReadableShort(targetDate)} is already protected by a Streak Freeze"
+            return
+        }
+        viewModelScope.launch {
+            val spent = localPrefs.spendStreakFreezeOnDate(targetDate)
+            if (spent) {
+                val newStreak = freezeStatus.eligibleDateStreakIfFrozen.coerceAtLeast(snapshot.currentStreak)
+                _snackbarMessage.value = "Streak Freeze activated for ${DateUtils.formatReadableShort(targetDate)} • ${newStreak}d streak protected!"
+            } else {
+                _snackbarMessage.value = "Could not apply Streak Freeze to ${DateUtils.formatReadableShort(targetDate)}"
             }
         }
     }

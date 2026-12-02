@@ -121,7 +121,7 @@ fun CalendarScreen(
     onOpenPeriodEntry: (() -> Unit)? = null,
     onDeletePeriodBlock: ((String) -> Unit)? = null,
     onBulkLogAttendance: ((dateKeys: List<String>, status: AttendanceStatus, note: String?) -> Unit)? = null,
-    onSavePersonalMarker: ((dateKey: String, title: String, category: PersonalMarkerCategory, note: String?, existingId: String?) -> Unit)? = null,
+    onSavePersonalMarker: ((dateKey: String, title: String, category: PersonalMarkerCategory, note: String?, existingId: String?, mandatorySbaLab: Boolean) -> Unit)? = null,
     onDeletePersonalMarker: ((String) -> Unit)? = null,
     isVerifiedAdmin: Boolean = false,
     isSaving: Boolean = false,
@@ -1175,11 +1175,31 @@ fun CalendarScreen(
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = marker.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = marker.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (marker.mandatorySbaLab) {
+                                            Surface(
+                                                color = semantic.absentContainer,
+                                                shape = RoundedCornerShape(999.dp)
+                                            ) {
+                                                Text(
+                                                    text = "MANDATORY SBA / LAB",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = semantic.onAbsentContainer,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                     Text(
                                         text = "${DateUtils.formatReadableShort(marker.dateKey)} • ${marker.categoryEnum.label}",
                                         style = MaterialTheme.typography.bodySmall,
@@ -1577,7 +1597,11 @@ fun CalendarScreen(
                 val dayPersonalMarkers = personalMarkerMap[dateKey].orEmpty()
                 dayPersonalMarkers.forEach { marker ->
                     Surface(
-                        color = RoyalGold.copy(alpha = 0.16f),
+                        color = if (marker.mandatorySbaLab) {
+                            semantic.absentContainer.copy(alpha = 0.72f)
+                        } else {
+                            RoyalGold.copy(alpha = 0.16f)
+                        },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -1588,24 +1612,54 @@ fun CalendarScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Bookmark,
                                 contentDescription = null,
-                                tint = RoyalGold
+                                tint = if (marker.mandatorySbaLab) semantic.absent else RoyalGold
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = marker.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (marker.mandatorySbaLab) semantic.onAbsentContainer else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (marker.mandatorySbaLab) {
+                                        Surface(
+                                            color = semantic.absent.copy(alpha = 0.18f),
+                                            shape = RoundedCornerShape(999.dp)
+                                        ) {
+                                            Text(
+                                                text = "DO NOT SKIP",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = semantic.onAbsentContainer,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
                                 Text(
-                                    text = marker.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "Personal Marker • ${marker.categoryEnum.label}",
+                                    text = if (marker.mandatorySbaLab) {
+                                        "Mandatory Lab / SBA Day • ${marker.categoryEnum.label}"
+                                    } else {
+                                        "Personal Marker • ${marker.categoryEnum.label}"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (marker.mandatorySbaLab) {
+                                        semantic.onAbsentContainer.copy(alpha = 0.85f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
                                 )
                                 if (!marker.note.isNullOrBlank()) {
                                     Text(
                                         text = marker.note,
-                                        style = MaterialTheme.typography.bodySmall
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (marker.mandatorySbaLab) semantic.onAbsentContainer else MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
@@ -1977,8 +2031,8 @@ fun CalendarScreen(
                 markerDialogDate = null
                 editingPersonalMarker = null
             },
-            onSave = { dk, title, cat, note, existingId ->
-                onSavePersonalMarker(dk, title, cat, note, existingId)
+            onSave = { dk, title, cat, note, existingId, mandatorySba ->
+                onSavePersonalMarker(dk, title, cat, note, existingId, mandatorySba)
                 markerDialogDate = null
                 editingPersonalMarker = null
             }

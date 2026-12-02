@@ -1003,4 +1003,53 @@ test("Guest/Observer flag is admin-only and blocked_emails blocks removed users 
   );
 });
 
+test("Personal Academic Markers: mandatorySbaLab boolean flag allowed for owner, invalid types and cross-user denied", async () => {
+  const studentA = testEnv.authenticatedContext(STUDENT_A_UID, {
+    email: "a@royal.lk",
+    email_verified: true,
+  }).firestore();
+  const studentB = testEnv.authenticatedContext(STUDENT_B_UID, {
+    email: "b@royal.lk",
+    email_verified: true,
+  }).firestore();
+
+  const now = new Date(Date.now() - 2000);
+  const later = new Date(Date.now() - 500);
+
+  await assertSucceeds(
+    studentA.collection("users").doc(STUDENT_A_UID).collection("personal_markers").doc("pm_sba_1").set({
+      userId: STUDENT_A_UID,
+      dateKey: "2026-11-27",
+      title: "Physics SBA Practical",
+      category: "practical",
+      note: "Optics lab sign-off required",
+      mandatorySbaLab: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Owner can toggle mandatorySbaLab on update
+  await assertSucceeds(
+    studentA.collection("users").doc(STUDENT_A_UID).collection("personal_markers").doc("pm_sba_1").update({
+      mandatorySbaLab: false,
+      updatedAt: later,
+    })
+  );
+
+  // Reject non-boolean mandatorySbaLab
+  await assertFails(
+    studentA.collection("users").doc(STUDENT_A_UID).collection("personal_markers").doc("pm_sba_1").update({
+      mandatorySbaLab: "yes",
+      updatedAt: later,
+    })
+  );
+
+  // Cross-user isolation
+  await assertFails(
+    studentB.collection("users").doc(STUDENT_A_UID).collection("personal_markers").get()
+  );
+});
+
+
 

@@ -91,6 +91,18 @@
                 android:resource="@xml/attendance_pill_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".system.AttendanceMiniPillWidgetProvider"
+            android:exported="true"
+            android:label="@string/mini_pill_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/attendance_mini_pill_widget_info" />
+        </receiver>
+
         <service
             android:name=".system.AttendanceQuickTileService"
             android:exported="true"

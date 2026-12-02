@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Lock-Screen Companion Widget (2x1 Mini Pill)
+    Ultra-compact 2x1 strip styled with Glance 1.2.0 dynamic color tokens that shows
+    ONLY TWO THINGS:
+      1. Your 80% Buffer (e.g., "+4 skips")
+      2. A single "✓" button for today
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mini_pill_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_mini_pill_dynamic_bg"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="14dp"
+    android:paddingEnd="6dp"
+    android:paddingTop="5dp"
+    android:paddingBottom="5dp">
+
+    <TextView
+        android:id="@+id/mini_pill_buffer_text"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:singleLine="true"
+        android:text="+4 skips"
+        android:textColor="@color/widget_mini_pill_buffer_text"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/mini_pill_check_btn"
+        android:layout_width="44dp"
+        android:layout_height="34dp"
+        android:layout_marginStart="8dp"
+        android:background="@drawable/widget_mini_pill_check_btn_bg"
+        android:contentDescription="@string/widget_action_present"
+        android:gravity="center"
+        android:maxLines="1"
+        android:text="✓"
+        android:textColor="@color/widget_mini_pill_btn_text"
+        android:textSize="15sp"
+        android:textStyle="bold" />
+</LinearLayout>

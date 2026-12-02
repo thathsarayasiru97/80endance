@@ -66,7 +66,11 @@ data class LocalReminderPrefs(
     val widgetThemeStyleRaw: String = WidgetThemeStyle.AUTO_SYNC.raw,
     val streakArenaOptIn: Boolean = false,
     val streakArenaUseAnonymousAlias: Boolean = false,
-    val cheeredPeerTokens: Set<String> = emptySet()
+    val cheeredPeerTokens: Set<String> = emptySet(),
+    val bankedStreakFreezes: Int = 0,
+    val lastFreezeAwardedMilestone: Int = 0,
+    val frozenDateKeys: Set<String> = emptySet(),
+    val lastGhostTownAlertDate: String = ""
 ) {
     val themeMode: AppThemeMode get() = AppThemeMode.fromRaw(themeModeRaw)
     val accentPalette: AppAccentPalette get() = AppAccentPalette.fromRaw(accentPaletteRaw)
@@ -125,6 +129,10 @@ class LocalPreferencesStore(private val context: Context) {
     private val keyStreakArenaOptIn = booleanPreferencesKey("streak_arena_opt_in")
     private val keyStreakArenaAnon = booleanPreferencesKey("streak_arena_use_anonymous_alias")
     private val keyCheeredPeerTokens = stringSetPreferencesKey("cheered_peer_tokens")
+    private val keyBankedStreakFreezes = intPreferencesKey("banked_streak_freezes")
+    private val keyLastFreezeAwardedMilestone = intPreferencesKey("last_freeze_awarded_milestone")
+    private val keyFrozenDateKeys = stringSetPreferencesKey("frozen_date_keys")
+    private val keyLastGhostTownAlertDate = stringPreferencesKey("last_ghost_town_alert_date")
 
     val prefsFlow: Flow<LocalReminderPrefs> = context.appPrefsDataStore.data.map { prefs ->
         LocalReminderPrefs(
@@ -164,7 +172,11 @@ class LocalPreferencesStore(private val context: Context) {
             widgetThemeStyleRaw = prefs[keyWidgetThemeStyle] ?: WidgetThemeStyle.AUTO_SYNC.raw,
             streakArenaOptIn = prefs[keyStreakArenaOptIn] ?: false,
             streakArenaUseAnonymousAlias = prefs[keyStreakArenaAnon] ?: false,
-            cheeredPeerTokens = prefs[keyCheeredPeerTokens] ?: emptySet()
+            cheeredPeerTokens = prefs[keyCheeredPeerTokens] ?: emptySet(),
+            bankedStreakFreezes = (prefs[keyBankedStreakFreezes] ?: 0).coerceIn(0, AttendanceCalculator.MAX_BANKED_STREAK_FREEZES),
+            lastFreezeAwardedMilestone = (prefs[keyLastFreezeAwardedMilestone] ?: 0).coerceAtLeast(0),
+            frozenDateKeys = prefs[keyFrozenDateKeys] ?: emptySet(),
+            lastGhostTownAlertDate = prefs[keyLastGhostTownAlertDate] ?: ""
         )
     }
 
@@ -375,6 +387,58 @@ class LocalPreferencesStore(private val context: Context) {
                 ?: mutableSetOf()
             current.add(token)
             prefs[keyCheeredPeerTokens] = current.take(80).toSet()
+        }
+    }
+
+    /**
+     * Awards 1 Streak Freeze for every 15 consecutive school days attended (capped at 2 banked freezes).
+     * Returns the number of newly awarded tokens (`0..2`).
+     */
+    suspend fun syncStreakFreezeAwards(currentStreak: Int): Int {
+        var awardedNow = 0
+        context.appPrefsDataStore.edit { prefs ->
+            val currentBanked = (prefs[keyBankedStreakFreezes] ?: 0).coerceIn(0, AttendanceCalculator.MAX_BANKED_STREAK_FREEZES)
+            val rawLastMilestone = (prefs[keyLastFreezeAwardedMilestone] ?: 0).coerceAtLeast(0)
+            // If streak reset below previous milestone, rebase milestone floor to current 15-day bucket
+            val currentBucket = (currentStreak / AttendanceCalculator.STREAK_FREEZE_EARN_INTERVAL) * AttendanceCalculator.STREAK_FREEZE_EARN_INTERVAL
+            if (currentStreak < rawLastMilestone) {
+                prefs[keyLastFreezeAwardedMilestone] = currentBucket
+                return@edit
+            }
+            if (currentBucket >= AttendanceCalculator.STREAK_FREEZE_EARN_INTERVAL && currentBucket > rawLastMilestone) {
+                val earnedIntervals = (currentBucket - rawLastMilestone) / AttendanceCalculator.STREAK_FREEZE_EARN_INTERVAL
+                val nextBanked = (currentBanked + earnedIntervals).coerceIn(0, AttendanceCalculator.MAX_BANKED_STREAK_FREEZES)
+                awardedNow = (nextBanked - currentBanked).coerceAtLeast(0)
+                prefs[keyBankedStreakFreezes] = nextBanked
+                prefs[keyLastFreezeAwardedMilestone] = currentBucket
+            }
+        }
+        return awardedNow
+    }
+
+    /**
+     * Spends 1 banked Streak Freeze token on [dateKey] to preserve a consecutive school-day streak.
+     */
+    suspend fun spendStreakFreezeOnDate(dateKey: String): Boolean {
+        if (!dateKey.matches(Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))) return false
+        var spent = false
+        context.appPrefsDataStore.edit { prefs ->
+            val currentBanked = (prefs[keyBankedStreakFreezes] ?: 0).coerceIn(0, AttendanceCalculator.MAX_BANKED_STREAK_FREEZES)
+            val currentFrozen = prefs[keyFrozenDateKeys]?.toMutableSet() ?: mutableSetOf()
+            if (currentBanked > 0 && dateKey !in currentFrozen) {
+                currentFrozen.add(dateKey)
+                prefs[keyBankedStreakFreezes] = (currentBanked - 1).coerceAtLeast(0)
+                prefs[keyFrozenDateKeys] = currentFrozen.toList().sorted().takeLast(60).toSet()
+                spent = true
+            }
+        }
+        return spent
+    }
+
+    suspend fun markGhostTownAlertFiredForDate(targetDateKey: String) {
+        if (targetDateKey.isBlank()) return
+        context.appPrefsDataStore.edit { prefs ->
+            prefs[keyLastGhostTownAlertDate] = targetDateKey.trim()
         }
     }
 }
